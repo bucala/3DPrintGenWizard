@@ -1,0 +1,11 @@
+// Nasadenie so súbormi zabalenými priamo vo Worker skripte (npm run deploy:embedded).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "3dprintgenwizard",
+  "main": ".worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "rules": [{ "type": "Data", "globs": ["**/*.png", "**/*.webp"], "fallthrough": false }],
+  "observability": { "enabled": true }
+}
