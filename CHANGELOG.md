@@ -7,6 +7,9 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+### Dokumentácia
+- README: nové snímky obrazovky vo vzhľade Fluent 2 (vrátane AMS HT, príkazovej palety, tmavého režimu a sušenia), odznaky bezpečnosti a prístupnosti, nové funkcie a aktualizovaná štruktúra projektu.
+
 ## [1.7.0] - 2026-11-29
 
 ### Bezpečnosť
