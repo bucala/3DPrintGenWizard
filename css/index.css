@@ -1,0 +1,3 @@
+/* Vstupný súbor štýlov: základ (layout, komponenty) + vrstva Fluent 2 (tokeny a vzhľad podľa Microsoft 365 UI Kit). */
+@import "./styles.css";
+@import "./fluent.css";

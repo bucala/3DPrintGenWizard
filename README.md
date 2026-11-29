@@ -9,10 +9,10 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 
 [![Live demo](https://img.shields.io/badge/▶_Spustiť_online-3dprintgenwizard.workers.dev-00AE42?style=for-the-badge&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 
-[![Verzia](https://img.shields.io/badge/verzia-1.6.1-006d32?style=flat-square)](CHANGELOG.md)
+[![Verzia](https://img.shields.io/badge/verzia-1.7.0-006d32?style=flat-square)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-E05735?style=flat-square)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosting-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
-[![Material Design 3](https://img.shields.io/badge/UI-Material%20Design%203-757575?style=flat-square&logo=materialdesign&logoColor=white)](https://m3.material.io)
+[![Fluent 2](https://img.shields.io/badge/UI-Fluent%202%20%2F%20Microsoft%20365-107C41?style=flat-square)](docs/DESIGN_SYSTEM.md)
 [![Bez závislostí](https://img.shields.io/badge/runtime-0%20závislostí-success?style=flat-square)](#-architektúra)
 [![Jazyk](https://img.shields.io/badge/jazyk-SK%20%7C%20EN-blue?style=flat-square)](#)
 [![Licencia](https://img.shields.io/badge/licencia-MIT-lightgrey?style=flat-square)](LICENSE)
@@ -40,7 +40,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 | 🖥️ | **Bambu Studio** | Priame odkazy na oficiálnu wiki (kalibrácie, nastavenia, riešenie problémov), pracovný postup a Bambu Handy. |
 | 📚 | **Slovník** | 65 vlastných pojmov v 7 kategóriách, slovensky aj anglicky, s vyhľadávaním. |
 | 🛠️ | **Údržba** | Plány pre **H2S**, **AMS 2 Pro**, **AMS HT**, **A1** a **AMS lite** podľa oficiálnej wiki; počítadlo cievok a hodín, stav „na rade / čoskoro / v poriadku“. |
-| 🌗 | **Material Design 3** | Navigačný rail na počítači a spodná lišta na mobile, svetlý aj tmavý režim, SK/EN jedným klikom. |
+| 🌗 | **Fluent 2 (Microsoft 365)** | Moderné UI podľa Microsoft 365 UI Kit: navigačný rail / spodná lišta, svetlý aj tmavý režim, SK/EN jedným klikom, **príkazová paleta Ctrl/⌘ + K**. Pravidlá v [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md). |
 
 ## 📸 Snímky obrazovky
 
@@ -133,7 +133,9 @@ flowchart LR
 ```text
 3DPrintGenWizard/
 ├── index.html                 # shell aplikácie (top app bar, navigácia)
-├── css/styles.css             # Material Design 3 tokeny, svetlý/tmavý režim
+├── css/index.css              # vstup štýlov (styles.css + fluent.css)
+├── css/styles.css             # rozloženie a štruktúra komponentov
+├── css/fluent.css             # Fluent 2 tokeny, svetlá/tmavá téma, vzhľad komponentov
 ├── js/
 │   ├── app.js                 # router a všetky obrazovky
 │   ├── kb.js                  # znalostná báza: tlačiarne, AMS 2 Pro, materiály, kalibrácie
@@ -222,7 +224,7 @@ Aplikácia je navrhnutá tak, aby po prvom načítaní takmer nezaťažovala Clo
 
 ## 📝 Verzie a changelog
 
-Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.6.1** sa zobrazuje v pätičke aplikácie.
+Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.7.0** sa zobrazuje v pätičke aplikácie.
 
 ```bash
 # 1. zmeny zapisuj do sekcie [Unreleased] v CHANGELOG.md
@@ -268,6 +270,10 @@ Grafický import (*Súbor → Import → Import Configs…*) používa rovnaký 
 
 </details>
 
+## 🛡️ Bezpečnosť
+
+Prísna Content-Security-Policy, ochrana pred CSRF, limity pokusov o prihlásenie (e-mail aj IP), HttpOnly `__Host-` cookie a ošetrenie všetkých údajov zdieľaných v tíme. Výsledky auditu a testy: [`docs/SECURITY.md`](docs/SECURITY.md).
+
 ## 🔐 Synchronizácia a súkromie
 
 Synchronizácia nepotrebuje účet. Dáta sa v prehliadači zašifrujú (PBKDF2 + AES-256-GCM) kľúčom odvodeným zo synchronizačného kódu a na server (Cloudflare KV) sa uloží len šifrovaný blok pod SHA-256 kódu. Server nevidí kód ani obsah; neaktívne záznamy sa po roku zmažú.
@@ -294,9 +300,9 @@ python3 scripts/build_openprinttag.py /tmp/opt data/openprinttag.json
 
 **3D Print Gen Wizard** is an interactive assistant for Bambu Lab **H2S**, **A1** and **AMS 2 Pro** (Slovak UI with English fallback).
 It validates print settings live against printer limits and AMS 2 Pro rules, has step-by-step picture setup guides, the full OpenPrintTag filament database (16,539 materials) with per-printer compatibility, calibration calculators, a glossary, maintenance plans and wiki links.
-Built with plain ES modules and Material Design 3, no runtime dependencies, hosted on Cloudflare Workers.
+Built with plain ES modules and Fluent 2 design tokens, no runtime dependencies, hosted on Cloudflare Workers.
 Run `npm start` locally, `npm test` for tests and `npm run deploy` to deploy.
 
 </details>
 
-<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.6.1</a></sub></div>
+<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.7.0</a></sub></div>
