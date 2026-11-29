@@ -7,6 +7,25 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-29
+
+### Pridané
+- **Overenie so skutočným Bambu Studio 2.9.2**: skript `scripts/verify_bambu_studio.sh` slicuje 20 mm kocku s exportovaným presetom pre všetkých 126 kombinácií materiál × tlačiareň × tryska a kontroluje hodnoty v G-code (126/126 OK).
+- **Projekty .3mf** na presnú kalibráciu prietoku pre H2S a A1 a trysky 0,2–0,8 mm, vygenerované a overené cez Bambu Studio CLI (`scripts/build_calibration_3mf.py`).
+- **Kalibrácia podľa trysky**: profily sa ukladajú pre tlačiareň + trysku + materiál, preset dedí zo správneho profilu (napr. „Generic PLA @BBL H2S 0.2 nozzle“); staré profily sa preklopia na 0,4 mm.
+- **Preset pre Bambu Studio priamo z databázy filamentov** (teploty výrobcu) a tlačidlo „Do skladu“.
+- **Nástroje**: kalkulačka ceny tlače (materiál, elektrina, opotrebenie, kusy), sprievodca sušením podľa oficiálnej tabuľky Bambu Lab, sklad cievok s čítaním **NFC tagov OpenPrintTag** (Web NFC, Chrome na Androide), záloha a **end-to-end šifrovaná synchronizácia** medzi zariadeniami (AES-256, Cloudflare KV, bez účtu).
+- **AMS lite** ako vybavenie pre A1 (pravidlá materiálov, cievky 40–68 mm / vnútorný priemer 53–58 mm, špecifikácie, údržba).
+- **Samostatný návod pre H2S bez AMS** z vlastného Quick Start Guide.
+- **Údržba podľa cievok a dátumu**: počítadlo cievok a hodín, stav „na rade / čoskoro / v poriadku“, intervaly v cievkach (rezačka, cold pull, PTFE).
+- **Offline aplikácia (PWA)**: manifest, ikony, service worker s predcache jadra aplikácie.
+- Prístupnosť: odkaz „Preskočiť na obsah“, viditeľný fokus; automatický audit axe-core (WCAG 2 A/AA) bez nálezov na všetkých obrazovkách.
+- API Workera (`src/api.js`) a testy API, NFC dekodéra, nákladov, údržby a šifrovania.
+
+### Zmenené
+- Odporúčania sušenia v sekcii Problémy zosúladené s oficiálnou tabuľkou Bambu Lab.
+- Vybavenie tlačiarne je všeobecné (AMS 2 Pro pre H2S, AMS lite pre A1).
+
 ## [1.2.0] - 2026-11-29
 
 ### Pridané
@@ -69,7 +88,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/bucala/3DPrintGenWizard/compare/v0.2.0...v1.0.0

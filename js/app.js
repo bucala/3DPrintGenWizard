@@ -1,7 +1,7 @@
-import { PRINTERS, MATERIALS, AMS_2_PRO, getMaterial, getCalibrationRanges } from './kb.js';
+import { PRINTERS, MATERIALS, getMaterial, getCalibrationRanges, getAccessory } from './kb.js';
 import {
   validateSetup, preflightChecklist, flowRateExact, flowRateVisual, maxVolumetricSpeed, volumetricFlow,
-  getSetup, accessoryCompatible, dbCompatibility, calibrationPlan, reviewCalibration, buildStudioPreset, cubeStl,
+  getSetup, accessoryCompatible, dbCompatibility, calibrationPlan, reviewCalibration, buildStudioPreset, cubeStl, studioProfile, nozzleKey, mapDbMaterial,
 } from './engine.js';
 import { t, setLang, getLang, num, issueText } from './i18n.js';
 import { GUIDES } from './guides.js';
@@ -9,9 +9,11 @@ import { GLOSSARY, GLOSSARY_CATEGORIES } from './glossary.js';
 import { DEVICE_SPECS } from './devices.js';
 import { MAINTENANCE_DEVICES, MAINT_INTERVALS } from './maintenance.js';
 import { STUDIO } from './studio.js';
-import { STUDIO_PROFILES } from './studio-profiles.js';
 import { PROBLEMS, TS_CATEGORIES, WHERE, VIDEO_TIPS } from './troubleshoot.js';
 import { VERSION, REPO_URL } from './version.js';
+import { DRYING_SOURCE, dryingFor } from './drying.js';
+import { costEstimate, gramsFromLength, maintenanceStatus, newSyncCode, validCode, normalizeCode, syncId, encryptJson, decryptJson } from './tools.js';
+import { nfcSupported, scanNfc } from './nfc.js';
 
 // ---------- Pomocné funkcie ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -47,6 +49,7 @@ const ROUTES = [
   { id: 'materials', icon: 'inventory_2', label: 'navMaterials' },
   { id: 'studio', icon: 'desktop_windows', label: 'navStudio' },
   { id: 'maintenance', icon: 'build', label: 'navMaintenance' },
+  { id: 'tools', icon: 'construction', label: 'navTools' },
   { id: 'glossary', icon: 'local_library', label: 'navGlossary' },
 ];
 
@@ -55,21 +58,59 @@ const state = {
   printerId: PRINTERS[store.get('printer')] ? store.get('printer') : 'H2S',
   useAms: store.get('ams', '1') === '1',
   materialId: getMaterial(store.get('material')) ? store.get('material') : 'PLA',
+  nozzle: Number(store.get('nozzle', '0.4')) || 0.4,
   wizard: null,
   prefillNote: '',
 };
 const setup = () => getSetup(state.printerId, state.useAms);
 const printer = () => PRINTERS[state.printerId];
-const setupLabel = () => `${state.printerId}${setup().useAms ? ' · AMS 2 Pro' : ''}`;
+const setupLabel = () => `${state.printerId}${setup().useAms ? ' · ' + setup().accessoryName : ''}`;
 function setPrinter(id) { state.printerId = id; store.set('printer', id); state.wizard = null; }
 function setAms(on) { state.useAms = on; store.set('ams', on ? '1' : '0'); if (state.wizard) state.wizard.useAms = setup().useAms; }
 function setMaterial(id) { state.materialId = id; store.set('material', id); }
+function setNozzle(n) { state.nozzle = Number(n); store.set('nozzle', String(n)); }
 
-// Kalibrované profily: { "H2S:PLA": { temp, bed, flow, pa, mvs, retraction, name, vendor, date } }
-const profiles = () => store.json('calProfiles', {});
-const profileFor = (pid, mid) => profiles()[`${pid}:${mid}`] || null;
-function saveProfile(pid, mid, data) { const all = profiles(); all[`${pid}:${mid}`] = { ...data, date: today() }; store.setJson('calProfiles', all); }
+// Kalibrované profily: { "H2S:0.4:PLA": { temp, bed, flow, pa, mvs, retraction, name, vendor, date } }
+// Staršie kľúče bez trysky ("H2S:PLA") sa pri načítaní preklopia na trysku 0,4 mm.
+function profiles() {
+  const all = store.json('calProfiles', {});
+  let changed = false;
+  for (const k of Object.keys(all)) {
+    const parts = k.split(':');
+    if (parts.length === 2) { all[`${parts[0]}:0.4:${parts[1]}`] = all[k]; delete all[k]; changed = true; }
+  }
+  if (changed) store.setJson('calProfiles', all);
+  return all;
+}
+const profKey = (pid, mid, nz = state.nozzle) => `${pid}:${nozzleKey(nz)}:${mid}`;
+const parseProfKey = (k) => { const [pid, nz, mid] = k.split(':'); return { pid, nz, mid }; };
+const profileFor = (pid, mid, nz = state.nozzle) => profiles()[profKey(pid, mid, nz)] || null;
+function saveProfile(pid, mid, data, nz = state.nozzle) { const all = profiles(); all[profKey(pid, mid, nz)] = { ...data, date: today() }; store.setJson('calProfiles', all); }
 function deleteProfile(key) { const all = profiles(); delete all[key]; store.setJson('calProfiles', all); }
+
+// ---------- Záloha (export / import) ----------
+const BACKUP_KEYS = ['calProfiles', 'maintLog', 'maintCounters', 'spools', 'costSettings', 'printer', 'ams', 'nozzle', 'material', 'lang', 'theme'];
+function backupData() {
+  const data = {};
+  for (const k of BACKUP_KEYS) { const v = store.get(k, null); if (v != null) data[k] = v; }
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && (k.startsWith('calDraft:') || k.startsWith('guide:'))) data[k] = store.get(k); }
+  return { app: '3DPrintGenWizard', version: VERSION, exported: new Date().toISOString(), data };
+}
+function restoreBackup(obj) {
+  if (!obj || obj.app !== '3DPrintGenWizard' || typeof obj.data !== 'object') throw new Error('format');
+  for (const [k, v] of Object.entries(obj.data)) if (typeof v === 'string') store.set(k, v);
+  state.printerId = PRINTERS[store.get('printer')] ? store.get('printer') : state.printerId;
+  state.useAms = store.get('ams', '1') === '1';
+  state.nozzle = Number(store.get('nozzle', '0.4')) || 0.4;
+  state.materialId = getMaterial(store.get('material')) ? store.get('material') : state.materialId;
+  state.wizard = null;
+}
+function exportBackup() { download(`3dprintgenwizard-zaloha-${today()}.json`, JSON.stringify(backupData(), null, 2), 'application/json'); }
+function importBackup(file, done) {
+  if (!file) return;
+  file.text().then((txt) => { restoreBackup(JSON.parse(txt)); snackbar(t('backupRestored')); renderShell(); done?.(); })
+    .catch(() => snackbar(t('backupInvalid')));
+}
 
 function snackbar(msg) {
   const el = $('#snackbar');
@@ -89,7 +130,8 @@ function specTables(id) {
 function viewHome(root) {
   const s = setup();
   const p = printer();
-  const ams = accessoryCompatible(state.printerId);
+  const acc = getAccessory(state.printerId);
+  const ams = Boolean(acc);
   const specTab = store.get('specTab', 'printer') === 'ams' && s.useAms ? 'ams' : 'printer';
   root.innerHTML = `
   <section class="setup-hero">
@@ -102,7 +144,7 @@ function viewHome(root) {
         <span class="chip assist">${icon('device_thermostat')}${p.maxNozzleTempC} / ${p.maxBedTempC} °C</span>
         <span class="chip assist">${icon('speed')}${p.maxSpeedMmS} mm/s</span>
         <span class="chip assist">${icon('water_drop')}${p.maxFlowMm3S} mm³/s</span>
-        ${s.useAms ? `<span class="chip assist">${icon('inventory')}AMS 2 Pro</span>` : ''}
+        ${s.useAms ? `<span class="chip assist">${icon('inventory')}${esc(acc.name)}</span>` : ''}
       </div>
       <div class="actions">
         <a class="btn filled" href="#wizard">${icon('fact_check')}${esc(t('actValidate'))}</a>
@@ -128,20 +170,20 @@ function viewHome(root) {
     <section>
       <h2 class="title-medium">${icon('extension')} ${esc(t('accessorySection'))}</h2>
       <label class="device-card accessory ${s.useAms ? 'selected' : ''} ${ams ? '' : 'disabled'}">
-        <span class="device-thumb"><img src="${AMS_2_PRO.img}" alt=""></span>
-        <span class="device-text"><strong>AMS 2 Pro <span class="muted">(${AMS_2_PRO.model})</span></strong><small>${esc(ams ? t('amsDesc') : t('amsIncompatible'))}</small></span>
-        <span class="switch compact"><input type="checkbox" id="amsToggle" ${s.useAms ? 'checked' : ''} ${ams ? '' : 'disabled'} aria-label="${esc(t('useAccessory'))}"><span class="track"><span class="thumb"></span></span></span>
+        <span class="device-thumb"><img src="${acc.img}" alt=""></span>
+        <span class="device-text"><strong>${esc(acc.name)}${acc.model ? ` <span class="muted">(${acc.model})</span>` : ''}</strong><small>${esc(t('amsDesc_' + acc.id))}</small></span>
+        <span class="switch compact"><input type="checkbox" id="amsToggle" ${s.useAms ? 'checked' : ''} aria-label="${esc(t('useAccessory', { acc: acc.name }))}"><span class="track"><span class="thumb"></span></span></span>
       </label>
     </section>
   </div>
 
   <section class="card">
     <div class="card-head"><h2 class="title-large">${esc(t('specsTitle'))}</h2>
-      <div class="segmented small" role="tablist">
+      <div class="segmented small" role="radiogroup" aria-label="${esc(t('specsTitle'))}">
         <label><input type="radio" name="specTab" value="printer" ${specTab === 'printer' ? 'checked' : ''}><span>${esc(state.printerId)}</span></label>
-        ${s.useAms ? `<label><input type="radio" name="specTab" value="ams" ${specTab === 'ams' ? 'checked' : ''}><span>AMS 2 Pro</span></label>` : ''}
+        ${s.useAms ? `<label><input type="radio" name="specTab" value="ams" ${specTab === 'ams' ? 'checked' : ''}><span>${esc(acc.name)}</span></label>` : ''}
       </div></div>
-    ${specTables(specTab === 'ams' ? 'AMS_2_PRO' : state.printerId)}
+    ${specTables(specTab === 'ams' ? acc.id : state.printerId)}
   </section>`;
 
   $$('[data-printer]', root).forEach((b) => b.addEventListener('click', () => {
@@ -158,7 +200,7 @@ function wizardDefaults() {
   const m = getMaterial(state.materialId);
   const prof = profileFor(state.printerId, m.id);
   return {
-    materialId: m.id, nozzleDiameterMm: 0.4,
+    materialId: m.id, nozzleDiameterMm: state.nozzle,
     nozzleTempC: prof?.temp || Math.round((m.nozzle[0] + m.nozzle[1]) / 10) * 5, bedTempC: prof?.bed || Math.round((m.bed[0] + m.bed[1]) / 10) * 5,
     layerHeightMm: 0.2, lineWidthMm: 0.42, speedMmS: 200, useAms: setup().useAms,
     sx: '', sy: '', sz: '', spoolWidthMm: '', spoolDiameterMm: '',
@@ -211,10 +253,10 @@ function viewWizard(root) {
     const m = getMaterial(w.materialId);
     const prof = profileFor(s.printerId, m.id);
     $('#calCard', root).innerHTML = prof
-      ? `<div class="cal-card ok">${icon('verified', 'fill')}<div><strong>${esc(t('calHave', { date: fmtDate(prof.date) }))}</strong>
+      ? `<div class="cal-card ok">${icon('verified', 'fill')}<div><strong>${esc(t('calHave', { date: fmtDate(prof.date) }))} · ${num(state.nozzle, 1)} mm</strong>
           <div class="chip-row tight">${prof.temp ? `<span class="chip small">${prof.temp} °C</span>` : ''}${prof.flow ? `<span class="chip small">flow ${num(prof.flow, 3)}</span>` : ''}${prof.pa != null ? `<span class="chip small">K ${num(prof.pa, 3)}</span>` : ''}${prof.mvs ? `<span class="chip small">${num(prof.mvs, 1)} mm³/s</span>` : ''}${prof.retraction != null ? `<span class="chip small">${num(prof.retraction, 2)} mm</span>` : ''}</div>
           <div class="actions"><button type="button" class="btn tonal small" id="calApply">${icon('download_done')}${esc(t('calApply'))}</button><a class="btn text small" href="#calibration">${icon('edit')}${esc(t('calEdit'))}</a></div></div></div>`
-      : `<div class="cal-card">${icon('tune')}<div><span>${esc(t('calNone', { material: m.name, printer: s.printerId }))}</span>
+      : `<div class="cal-card">${icon('tune')}<div><span>${esc(t('calNone', { material: m.name, printer: `${s.printerId} (${num(state.nozzle, 1)} mm)` }))}</span>
           <div class="actions"><a class="btn tonal small" href="#calibration">${icon('tune')}${esc(t('calStart', { material: m.name }))}</a></div></div></div>`;
     const apply = $('#calApply', root);
     if (apply) apply.onclick = () => {
@@ -231,6 +273,7 @@ function viewWizard(root) {
       layerHeightMm: Number(v.layerHeightMm), lineWidthMm: Number(v.lineWidthMm), speedMmS: Number(v.speedMmS),
       sx: v.sx, sy: v.sy, sz: v.sz, useAms: Boolean(form.useAms?.checked), spoolWidthMm: v.spoolWidthMm || '', spoolDiameterMm: v.spoolDiameterMm || '',
     });
+    if (w.nozzleDiameterMm !== state.nozzle) { setNozzle(w.nozzleDiameterMm); drawCal(); }
   };
   const run = () => {
     read();
@@ -313,8 +356,9 @@ function viewCalibration(root) {
   const p = printer();
   const mid = state.materialId;
   const m = getMaterial(mid);
-  const plan = calibrationPlan(s.printerId, mid);
-  const draftKey = `calDraft:${s.printerId}:${mid}`;
+  const nz = nozzleKey(p.nozzles.includes(state.nozzle) ? state.nozzle : 0.4);
+  const plan = calibrationPlan(s.printerId, mid, nz);
+  const draftKey = `calDraft:${s.printerId}:${nz}:${mid}`;
   const saved = profileFor(s.printerId, mid);
   const d = store.json(draftKey, null) || {
     name: saved?.name || '', vendor: saved?.vendor || '',
@@ -322,7 +366,7 @@ function viewCalibration(root) {
     meas: '', origFlow: plan.flowRate.base, ff: plan.flowRate.base, of: '', mh: '', open: 'temp',
   };
   const saveDraft = () => store.setJson(draftKey, d);
-  const matOpts = MATERIALS.map((x) => `<option value="${x.id}" ${x.id === mid ? 'selected' : ''}>${esc(x.name)}${STUDIO_PROFILES[x.id]?.[s.printerId] ? '' : ' *'}</option>`).join('');
+  const matOpts = MATERIALS.map((x) => `<option value="${x.id}" ${x.id === mid ? 'selected' : ''}>${esc(x.name)}${studioProfile(x.id, s.printerId, nz) ? '' : ' *'}</option>`).join('');
   const studioRow = (k) => `<div class="studio-hint">${icon('desktop_windows')}<div><span class="label-medium">${esc(t('inStudio'))}</span><strong>${esc(L(STUDIO.menu[k]))}</strong></div></div>`;
   const rangeTable = (rows) => `<table class="mini"><thead><tr><th></th><th>${esc(t('start'))}</th><th>${esc(t('end'))}</th><th>${esc(t('step'))}</th></tr></thead><tbody>${rows.map((r) => `<tr><th>${esc(r[0])}</th><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table>`;
   const field = (id, label, extra = '') => textField(`c_${id}`, label, d[id] === '' || d[id] == null ? '' : num(d[id], 4), `data-k="${id}" ${extra}`);
@@ -334,7 +378,9 @@ function viewCalibration(root) {
       <div class="triple two">${field('temp', t('tempResult'))}${field('bed', t('bedResult'))}</div>`,
     flow: () => `<p>${esc(t('stepFlowHelp'))}</p>
       <div class="sub-card"><h4 class="title-small">${icon('straighten')} ${esc(t('exactMethod'))}</h4>
-        <button type="button" class="btn tonal small" id="dlStl">${icon('download')}${esc(t('downloadStl'))}</button>
+        <div class="actions"><a class="btn filled small" href="assets/calibration/flow-cube-${s.printerId}-${nz}.3mf" download="flow-cube-${s.printerId}-${nz}mm.3mf">${icon('deployed_code')}${esc(t('download3mf', { printer: s.printerId, nozzle: num(Number(nz), 1) }))}</a>
+        <button type="button" class="btn tonal small" id="dlStl">${icon('download')}${esc(t('downloadStl'))}</button></div>
+        <p class="note">${esc(t('download3mfNote'))}</p>
         <p class="label-medium muted">${esc(t('sliceSettings'))}</p>
         <ul class="bullets"><li>${esc(t('slice1', { lw: num(plan.flowRate.lineWidth, 2) }))}</li><li>${esc(t('slice2'))}</li><li>${esc(t('slice3', { flow: num(plan.flowRate.base, 2) }))}</li></ul>
         <label class="text-field"><input id="c_meas" data-k="meas" type="text" placeholder=" " value="${esc(d.meas)}"><span>${esc(t('measurements'))}</span></label>
@@ -361,7 +407,7 @@ function viewCalibration(root) {
       const res = { temp: valOf('temp'), flow: valOf('flow'), pa: valOf('pa'), mvs: valOf('mvs'), retraction: valOf('retraction') };
       const review = reviewCalibration(s.printerId, mid, res);
       const vendor = d.vendor || 'Generic';
-      const preset = buildStudioPreset({ printerId: s.printerId, materialId: mid, name: d.name || `${vendor} ${m.name}`, vendor, results: res, bedTemp: valOf('bed'), appVersion: VERSION });
+      const preset = buildStudioPreset({ printerId: s.printerId, materialId: mid, nozzle: nz, name: d.name || `${vendor} ${m.name}`, vendor, results: res, bedTemp: valOf('bed'), appVersion: VERSION });
       const row = (k, v) => `<div class="res"><span>${esc(k)}</span><strong>${v ?? '—'}</strong></div>`;
       return `<p>${esc(t('summaryHelp'))}</p>
         <div class="triple two">${textField('c_name', t('filamentName'), d.name, 'data-k="name" inputmode="text"')}${textField('c_vendor', t('vendor'), d.vendor, 'data-k="vendor" inputmode="text"')}</div>
@@ -386,18 +432,22 @@ function viewCalibration(root) {
   const summaryValue = (k) => ({ temp: valOf('temp') != null ? `${valOf('temp')} °C` : '', flow: valOf('flow') != null ? num(valOf('flow'), 3) : '', pa: valOf('pa') != null ? `K ${num(valOf('pa'), 3)}` : '', mvs: valOf('mvs') != null ? `${num(valOf('mvs'), 1)} mm³/s` : '', retraction: valOf('retraction') != null ? `${num(valOf('retraction'), 2)} mm` : '', summary: saved ? fmtDate(saved.date) : '' }[k]);
 
   const allProfiles = Object.entries(profiles()).filter(([k]) => k.startsWith(s.printerId + ':'));
+  const nozzleSeg = `<div class="field-label">${esc(t('nozzleDiameter'))}</div><div class="segmented small" id="calNz">${p.nozzles.map((n) => `<label><input type="radio" name="calNz" value="${n}" ${nozzleKey(n) === nz ? 'checked' : ''}><span>${num(n, 1)}</span></label>`).join('')}</div>`;
   root.innerHTML = `
-  ${pageHead(`${esc(t('navCalibration'))} · ${esc(m.name)} · ${esc(p.name)}`, esc(t('calIntro')))}
+  ${pageHead(`${esc(t('navCalibration'))} · ${esc(m.name)} · ${esc(p.name)} · ${num(Number(nz), 1)} mm`, esc(t('calIntro')))}
   <div class="split cal-layout">
     <div>
       <div class="card">
         <label class="select-field"><select id="calMat">${matOpts}</select><span>${esc(t('material'))}</span></label>
+        ${nozzleSeg}
+        ${plan.nozzleNote ? `<p class="note">${icon('info')} ${esc(t('nozzleRangesNote'))}</p>` : ''}
         <div class="progress-row"><div class="linear"><div style="width:${(CAL_STEPS.filter(doneOf).length / CAL_STEPS.length) * 100}%"></div></div><span class="label-medium">${CAL_STEPS.filter(doneOf).length}/${CAL_STEPS.length}</span></div>
       </div>
       <div class="card">
         <h2 class="title-medium">${icon('bookmarks')} ${esc(t('savedProfiles'))}</h2>
-        ${allProfiles.length ? `<ul class="profile-list">${allProfiles.map(([k, v]) => `<li><span class="mat-dot"></span><div><strong>${esc(v.name || getMaterial(k.split(':')[1])?.name)}</strong><small class="muted">${esc(getMaterial(k.split(':')[1])?.name)} · ${fmtDate(v.date)}</small></div>
-          <button class="icon-btn" data-openprof="${esc(k)}" title="${esc(t('open'))}">${icon('edit')}</button><button class="icon-btn" data-delprof="${esc(k)}" title="${esc(t('delete'))}">${icon('delete')}</button></li>`).join('')}</ul>` : `<p class="muted">${esc(t('noProfiles'))}</p>`}
+        ${allProfiles.length ? `<ul class="profile-list">${allProfiles.map(([k, v]) => { const pk = parseProfKey(k); return `<li><span class="mat-dot"></span><div><strong>${esc(v.name || getMaterial(pk.mid)?.name)}</strong><small class="muted">${esc(getMaterial(pk.mid)?.name)} · ${esc(pk.nz)} mm · ${fmtDate(v.date)}</small></div>
+          <button class="icon-btn" data-openprof="${esc(k)}" title="${esc(t('open'))}">${icon('edit')}</button><button class="icon-btn" data-delprof="${esc(k)}" title="${esc(t('delete'))}">${icon('delete')}</button></li>`; }).join('')}</ul>` : `<p class="muted">${esc(t('noProfiles'))}</p>`}
+        <div class="actions"><button class="btn tonal small" id="bkExport">${icon('download')}${esc(t('backupExport'))}</button><label class="btn outlined small">${icon('upload')}${esc(t('backupImport'))}<input type="file" id="bkImport" accept="application/json,.json" hidden></label></div>
       </div>
     </div>
     <ol class="stepper">${CAL_STEPS.map((k, i) => `
@@ -410,7 +460,10 @@ function viewCalibration(root) {
   const rerender = () => { saveDraft(); viewCalibration(root); };
   $('#calMat', root).onchange = (e) => { setMaterial(e.target.value); state.wizard = null; viewCalibration(root); };
   $$('[data-toggle]', root).forEach((b) => b.onclick = () => { d.open = d.open === b.dataset.toggle ? '' : b.dataset.toggle; rerender(); });
-  $$('[data-openprof]', root).forEach((b) => b.onclick = () => { setMaterial(b.dataset.openprof.split(':')[1]); viewCalibration(root); });
+  $$('[data-openprof]', root).forEach((b) => b.onclick = () => { const pk = parseProfKey(b.dataset.openprof); setNozzle(Number(pk.nz)); setMaterial(pk.mid); viewCalibration(root); });
+  $$('[name=calNz]', root).forEach((r) => r.onchange = () => { setNozzle(Number(r.value)); state.wizard = null; viewCalibration(root); });
+  $('#bkExport', root).onclick = exportBackup;
+  $('#bkImport', root).onchange = (e) => importBackup(e.target.files[0], () => viewCalibration(root));
   $$('[data-delprof]', root).forEach((b) => b.onclick = () => { deleteProfile(b.dataset.delprof); viewCalibration(root); });
 
   const body = $('.vstep.open .vstep-body', root);
@@ -460,7 +513,7 @@ function viewCalibration(root) {
   if (dp) dp.onclick = () => {
     const vendor = d.vendor || 'Generic';
     const res = { temp: valOf('temp'), flow: valOf('flow'), pa: valOf('pa'), mvs: valOf('mvs'), retraction: valOf('retraction') };
-    const preset = buildStudioPreset({ printerId: s.printerId, materialId: mid, name: d.name || `${vendor} ${m.name}`, vendor, results: res, bedTemp: valOf('bed'), appVersion: VERSION });
+    const preset = buildStudioPreset({ printerId: s.printerId, materialId: mid, nozzle: nz, name: d.name || `${vendor} ${m.name}`, vendor, results: res, bedTemp: valOf('bed'), appVersion: VERSION });
     download(`${preset.name.replace(/[^\w.-]+/g, '_')}.json`, JSON.stringify(preset, null, 4), 'application/json');
   };
 }
@@ -469,11 +522,11 @@ function viewCalibration(root) {
 function viewGuides(root) {
   const s = setup();
   const g = GUIDES[s.guide];
-  const steps = g.steps.filter((x) => !x.ams || s.useAms);
+  const steps = g.steps;
   const key = `guide:${s.key}`;
   const done = new Set(store.json(key + ':done', []));
   let idx = Math.min(Number(store.get(key + ':idx', 0)) || 0, steps.length - 1);
-  const amsNote = s.printerId === 'H2S' ? `<p class="note">${icon('inventory')} ${esc(t('amsSteps', { state: t(s.useAms ? 'shown' : 'hidden') }))}</p>` : '';
+  const amsNote = s.printerId === 'H2S' ? `<p class="note">${icon('inventory')} ${esc(t(s.useAms ? 'guideWithAms' : 'guideNoAms'))}</p>` : '';
 
   root.innerHTML = `
   ${pageHead(esc(L(g.title)), `${esc(g.source)} · <a href="${g.video}" target="_blank" rel="noopener">${icon('play_circle')} ${esc(t('watchVideo'))}</a>`)}
@@ -643,7 +696,8 @@ function viewMaterials(root) {
       ${m.tags.length ? `<div class="chip-row tight">${m.tags.map((x) => `<span class="chip small">${esc(x.replace(/_/g, ' '))}</span>`).join('')}</div>` : ''}
       ${c.issues.length ? `<ul class="issues compact">${c.issues.map((i) => `<li class="issue ${i.level}">${esc(issueText(i))}</li>`).join('')}</ul>` : ''}
       <div class="actions">
-        ${c.kbId ? `<button class="btn filled small" data-use>${icon('fact_check')}${esc(t('useInWizard'))}</button><button class="btn tonal small" data-cal>${icon('tune')}${esc(t('calibrateThis'))}</button>` : ''}
+        ${c.kbId ? `<button class="btn filled small" data-use>${icon('fact_check')}${esc(t('useInWizard'))}</button><button class="btn tonal small" data-cal>${icon('tune')}${esc(t('calibrateThis'))}</button>${studioProfile(c.kbId, s.printerId, state.nozzle) ? `<button class="btn tonal small" data-preset>${icon('upload_file')}${esc(t('presetFromDb'))}</button>` : ''}` : ''}
+        <button class="btn outlined small" data-stock>${icon('add_box')}${esc(t('addToStock'))}</button>
         ${m.url ? `<a class="btn text small" href="${esc(m.url)}" target="_blank" rel="noopener">${icon('open_in_new')}${esc(t('productPage'))}</a>` : ''}
         <a class="btn text small" href="https://github.com/OpenPrintTag/openprinttag-database/blob/main/data/materials/${esc(m.brandSlug)}/${esc(m.slug)}.yaml" target="_blank" rel="noopener">${icon('code')}${esc(t('openSource'))}</a>
       </div>`;
@@ -657,10 +711,23 @@ function viewMaterials(root) {
       state.prefillNote = t('appliedFromDb', { name: `${m.brand} ${m.name}` });
       location.hash = '#wizard';
     };
+    const pb = $('[data-preset]', det);
+    if (pb) pb.onclick = () => {
+      const name = m.name.toLowerCase().startsWith(m.brand.toLowerCase()) ? m.name : `${m.brand} ${m.name}`;
+      const preset = buildStudioPreset({ printerId: s.printerId, materialId: c.kbId, nozzle: state.nozzle, name, vendor: m.brand,
+        results: { temp: m.tMin || m.tMax ? mid5(m.tMin, m.tMax, null) : null }, bedTemp: m.bMin || m.bMax ? mid5(m.bMin, m.bMax, null) : null, appVersion: VERSION });
+      preset.filament_notes += `\nOpenPrintTag: ${m.brandSlug}/${m.slug}`;
+      download(`${preset.name.replace(/[^\w.-]+/g, '_')}.json`, JSON.stringify(preset, null, 4), 'application/json');
+      snackbar(t('presetDownloaded', { menu: L(STUDIO.menu.import) }));
+    };
+    $('[data-stock]', det).onclick = () => {
+      addSpool({ source: 'db', brand: m.brand, name: m.name, type: m.type, kbId: c.kbId, color: m.color, weight: 1000, remaining: 1000, diameter: (m.diam || [1.75])[0], density: m.density, tMin: m.tMin, tMax: m.tMax, tags: m.tags, shoreA: m.shoreA });
+      snackbar(t('spoolAdded'));
+    };
     const calb = $('[data-cal]', det);
     if (calb) calb.onclick = () => {
       setMaterial(c.kbId);
-      const key = `calDraft:${s.printerId}:${c.kbId}`;
+      const key = `calDraft:${s.printerId}:${nozzleKey(state.nozzle)}:${c.kbId}`;
       const draft = store.json(key, {});
       store.setJson(key, { ...draft, name: m.name.startsWith(m.brand) ? m.name : `${m.brand} ${m.name}`, vendor: m.brand, temp: draft.temp ?? mid5(m.tMin, m.tMax, ''), bed: draft.bed ?? mid5(m.bMin, m.bMax, ''), open: 'temp' });
       location.hash = '#calibration';
@@ -715,7 +782,7 @@ function viewTroubleshoot(root) {
       </section>`;
       $('#tsBack', root).onclick = () => { store.set('tsOpen', ''); viewTroubleshoot(root); window.scrollTo(0, 0); };
       const c = $('#tsCal', root);
-      if (c) c.onclick = () => { const k = `calDraft:${state.printerId}:${state.materialId}`; store.setJson(k, { ...store.json(k, {}), open: pr.cal }); location.hash = '#calibration'; };
+      if (c) c.onclick = () => { const k = `calDraft:${state.printerId}:${nozzleKey(state.nozzle)}:${state.materialId}`; store.setJson(k, { ...store.json(k, {}), open: pr.cal }); location.hash = '#calibration'; };
       const g = $('#tsGloss', root);
       if (g) g.onclick = () => { state.glossaryQuery = pr.glossary; location.hash = '#glossary'; };
       return;
@@ -760,6 +827,226 @@ function viewTroubleshoot(root) {
   draw();
 }
 
+// ---------- Nástroje: náklady, sušenie, sklad cievok, záloha a synchronizácia ----------
+const spools = () => store.json('spools', []);
+const saveSpools = (list) => store.setJson('spools', list);
+function addSpool(sp) {
+  const list = spools();
+  list.unshift({ id: (crypto.randomUUID?.() || String(Date.now())), added: today(), dried: null, location: '', ...sp });
+  saveSpools(list);
+}
+const kbIdForSpool = (sp) => mapDbMaterial({ type: sp.type, name: sp.name, tags: sp.tags || [], shoreA: sp.shoreA });
+const dryText = (d, acc) => {
+  if (!d) return t('dryNotInTable');
+  const a = acc?.id === 'AMS_2_PRO' ? `${t('dryAms2')} ${d.ams2pro.t} °C / ${d.ams2pro.h} h${d.ams2pro.partial ? ' ⚠' : ''}` : `${t('dryOven')} ${d.oven.t} °C / ${d.oven.h} h`;
+  return a;
+};
+let nfcStop = null;
+
+function viewTools(root) {
+  const tab = store.get('toolsTab', 'cost');
+  const tabs = [['cost', 'calculate', 'tabCost'], ['drying', 'local_fire_department', 'tabDrying'], ['spools', 'album', 'tabSpools'], ['sync', 'sync', 'tabSync']];
+  root.innerHTML = `
+  ${pageHead(esc(t('navTools')), esc(t('toolsIntro')))}
+  <div class="dev-tabs" role="tablist">${tabs.map(([k, ic, l]) => `<button role="tab" aria-selected="${k === tab}" class="dev-tab icon ${k === tab ? 'active' : ''}" data-tab="${k}">${icon(ic)}<span>${esc(t(l))}</span></button>`).join('')}</div>
+  <div id="toolBody"></div>`;
+  $$('[data-tab]', root).forEach((b) => b.onclick = () => { if (nfcStop) { nfcStop(); nfcStop = null; } store.set('toolsTab', b.dataset.tab); viewTools(root); });
+  ({ cost: toolCost, drying: toolDrying, spools: toolSpools, sync: toolSync })[tab]($('#toolBody', root));
+}
+
+function toolCost(el) {
+  const def = { grams: 50, meters: '', pricePerKg: 25, hours: 3, powerW: state.printerId === 'H2S' ? 300 : 150, kwhPrice: 0.2, wastePct: setup().useAms ? 10 : 2, extraPerHour: 0.05, qty: 1, markupPct: 0, spool: '' };
+  const c = { ...def, ...store.json('costSettings', {}) };
+  const list = spools();
+  const F = (id, label, val, hint = '') => `${textField('k_' + id, label, val === '' ? '' : num(val, 3), `data-k="${id}"`)}${hint ? `<p class="note">${esc(hint)}</p>` : ''}`;
+  el.innerHTML = `<div class="split">
+    <form class="card" id="costForm" autocomplete="off">
+      <h2 class="title-medium">${icon('calculate')} ${esc(t('costTitle'))}</h2>
+      <label class="select-field"><select id="k_spool" data-k="spool"><option value="">${esc(t('costNoSpool'))}</option>${list.map((s) => `<option value="${s.id}" ${s.id === c.spool ? 'selected' : ''}>${esc(`${s.brand} ${s.name}`.trim())} (${s.remaining ?? '?'} g)</option>`).join('')}</select><span>${esc(t('costFromSpool'))}</span></label>
+      <div class="triple two">${F('grams', t('costWeight'), c.grams)}${F('meters', t('costLength'), c.meters)}</div>
+      <div class="triple two">${F('pricePerKg', t('costPrice'), c.pricePerKg)}${F('hours', t('costHours'), c.hours)}</div>
+      <div class="triple two">${F('powerW', t('costPower'), c.powerW)}${F('kwhPrice', t('costKwh'), c.kwhPrice)}</div>
+      <p class="note">${esc(t('costPowerHint'))}</p>
+      <div class="triple">${F('wastePct', t('costWaste'), c.wastePct)}${F('extraPerHour', t('costWear'), c.extraPerHour)}${F('qty', t('costQty'), c.qty)}</div>
+      ${F('markupPct', t('costMarkup'), c.markupPct)}
+    </form>
+    <section class="card" id="costOut" aria-live="polite"></section></div>`;
+  const form = $('#costForm', el);
+  const run = () => {
+    for (const inp of $$('[data-k]', form)) c[inp.dataset.k] = inp.dataset.k === 'spool' ? inp.value : (Number.isNaN(parseNum(inp.value)) ? '' : parseNum(inp.value));
+    const sp = list.find((s) => s.id === c.spool);
+    let grams = Number(c.grams) || 0;
+    if (c.meters) grams = gramsFromLength(Number(c.meters), sp?.diameter || 1.75, sp?.density || getMaterial(kbIdForSpool(sp || {}) || 'PLA')?.density || 1.24);
+    if (sp?.price && !c.pricePerKg) c.pricePerKg = sp.price;
+    store.setJson('costSettings', c);
+    const r = costEstimate({ ...c, grams });
+    const row = (k, v) => `<div class="res"><span>${esc(t(k))}</span><strong>${v}</strong></div>`;
+    const eur = (v) => `${num(v, 2)} €`;
+    $('#costOut', el).innerHTML = `<h2 class="title-medium">${icon('receipt_long')} ${esc(t('costTotal'))}</h2>
+      <p class="display">${eur(r.total)}</p>
+      ${row('costMaterial', `${eur(r.material)} · ${r.gramsWithWaste} g`)}${row('costEnergy', `${eur(r.energy)} · ${num(r.kwh, 2)} kWh`)}${row('costWearRes', eur(r.wear))}${row('costPerPiece', eur(r.perPiece))}
+      ${sp ? `<div class="actions"><button class="btn tonal" id="costDeduct">${icon('remove_circle')}${esc(t('costDeduct', { g: r.gramsWithWaste }))}</button></div>` : ''}`;
+    const d = $('#costDeduct', el);
+    if (d) d.onclick = () => {
+      const all = spools(); const s = all.find((x) => x.id === sp.id);
+      s.remaining = Math.max(0, (s.remaining ?? s.weight ?? 0) - r.gramsWithWaste);
+      saveSpools(all); snackbar(t('costDeducted', { g: r.gramsWithWaste })); toolCost(el);
+    };
+  };
+  form.addEventListener('input', run);
+  form.addEventListener('change', run);
+  form.addEventListener('submit', (e) => e.preventDefault());
+  run();
+}
+
+function toolDrying(el) {
+  const s = setup();
+  const acc = s.useAms ? s.accessory : null;
+  const enclosed = PRINTERS[state.printerId].enclosed;
+  const cell = (v) => (v ? `${v.t} °C · ${v.h} h${v.partial ? ' ⚠' : ''}` : '—');
+  const rows = MATERIALS.map((m) => ({ m, d: dryingFor(m.id) }));
+  el.innerHTML = `<section class="card">
+    <h2 class="title-medium">${icon('local_fire_department')} ${esc(t('dryTitle'))}</h2>
+    <p class="note">${esc(t('dryIntro'))}</p>
+    <div class="banner">${icon('print')}<span><strong>${esc(t('dryForSetup'))}:</strong> ${esc(acc?.id === 'AMS_2_PRO' ? 'AMS 2 Pro – max. 65 °C' : acc?.id === 'AMS_LITE' ? t('dryAmsLite') : '')} ${esc(enclosed ? '' : t('dryBedA1'))}</span></div>
+    <div class="table-wrap"><table class="dry-table">
+      <thead><tr><th>${esc(t('material'))}</th><th></th><th>${esc(t('dryAms2'))}</th><th>${esc(t('dryAmsHt'))}</th><th>${esc(t('dryOven'))}</th>${enclosed ? `<th>${esc(t('dryBed'))}</th>` : ''}</tr></thead>
+      <tbody>${rows.map(({ m, d }) => `<tr class="${m.id === state.materialId ? 'hl' : ''}"><th>${esc(m.name)}</th>${d
+        ? `<td><span class="chip small ${d.need === 'required' ? 'compat error' : 'compat warning'}">${esc(t('dryNeed_' + d.need))}</span></td><td class="${acc?.id === 'AMS_2_PRO' ? 'hl-col' : ''}">${cell(d.ams2pro)}</td><td>${cell(d.amsHt)}</td><td>${cell(d.oven)}</td>${enclosed ? `<td>${cell(d.heatbed)}</td>` : ''}`
+        : `<td colspan="${enclosed ? 5 : 4}" class="muted">${esc(t('dryNotInTable'))}</td>`}</tr>`).join('')}</tbody>
+    </table></div>
+    <p class="note"><a href="${DRYING_SOURCE}" target="_blank" rel="noopener">${esc(t('drySource'))}</a></p></section>`;
+}
+
+function toolSpools(el) {
+  const list = spools();
+  const total = list.reduce((a, s) => a + (s.remaining || 0), 0);
+  const nfcOk = nfcSupported();
+  el.innerHTML = `
+  <section class="card">
+    <div class="card-head"><h2 class="title-medium">${icon('album')} ${esc(t('spoolsTitle'))}</h2><span class="muted label-medium">${esc(t('spoolTotal', { n: list.length, kg: num(total / 1000, 2) }))}</span></div>
+    <div class="actions">
+      ${nfcOk ? `<button class="btn filled" id="nfcBtn">${icon('nfc')}${esc(t(nfcStop ? 'nfcStop' : 'nfcScan'))}</button>` : ''}
+      <button class="btn tonal" id="spAddBtn">${icon('add')}${esc(t('spoolAdd'))}</button>
+      <a class="btn outlined" href="#materials">${icon('inventory_2')}${esc(t('dbTitle'))}</a>
+    </div>
+    ${nfcOk ? `<p class="note" id="nfcHint">${esc(nfcStop ? t('nfcHint') : '')}</p>` : `<p class="note">${icon('info')} ${esc(t('nfcUnsupported'))}</p>`}
+    <form id="spForm" class="sub-card" hidden autocomplete="off">
+      <div class="triple two">${textField('s_brand', t('spoolBrand'), '', 'inputmode="text"')}${textField('s_name', t('spoolName'), '', 'inputmode="text"')}</div>
+      <div class="triple">
+        <label class="select-field"><select id="s_type">${MATERIALS.map((m) => `<option value="${m.id}" ${m.id === state.materialId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select><span>${esc(t('spoolType'))}</span></label>
+        ${textField('s_weight', t('spoolWeight'), '1000')}
+        <label class="text-field color"><input id="s_color" type="color" value="#00ae42"><span>${esc(t('spoolColor'))}</span></label>
+      </div>
+      ${textField('s_loc', t('spoolLocation'), '', 'inputmode="text"')}
+      <button class="btn filled" type="submit">${icon('save')}${esc(t('spoolAdd'))}</button>
+    </form>
+  </section>
+  ${list.length ? `<div class="spool-grid">${list.map((s) => {
+    const kb = getMaterial(s.kbId || kbIdForSpool(s)) || null;
+    const pct = s.weight ? Math.round(((s.remaining ?? s.weight) / s.weight) * 100) : null;
+    const d = kb && dryingFor(kb.id);
+    return `<article class="spool-card" data-id="${s.id}">
+      <div class="spool-swatch" style="--swatch:${s.color || '#9aa'}">${icon(s.source === 'nfc' ? 'nfc' : 'album')}</div>
+      <div class="spool-info">
+        <span class="label-medium muted">${esc(s.brand || '—')}${s.location ? ` · ${esc(s.location)}` : ''}</span>
+        <strong>${esc(s.name || kb?.name || s.type)}</strong>
+        <div class="chip-row tight"><span class="chip small">${esc(kb?.name || s.type || '?')}</span>${pct != null && pct < 15 ? `<span class="chip small compat warning">${esc(t('spoolLow'))}</span>` : ''}${s.dried ? `<span class="chip small">${icon('local_fire_department')}${fmtDate(s.dried)}</span>` : ''}</div>
+        ${pct != null ? `<div class="gauge ${pct < 15 ? 'warn' : 'good'}"><div class="gauge-bar" style="width:${pct}%"></div></div><div class="gauge-legend"><strong>${s.remaining ?? s.weight} g</strong><span>${s.weight} g</span></div>` : ''}
+        ${d ? `<p class="note">${esc(t('spoolDryInfo', { info: dryText(d, setup().useAms ? setup().accessory : null) }))}</p>` : ''}
+        <div class="actions">
+          <label class="text-field mini"><input type="text" inputmode="decimal" placeholder=" " data-use="${s.id}"><span>${esc(t('spoolUse'))}</span></label>
+          <button class="btn text small" data-dried="${s.id}">${icon('local_fire_department')}${esc(t('spoolMarkDried'))}</button>
+          <button class="btn text small" data-empty="${s.id}">${icon('task_alt')}${esc(t('spoolEmptyIt'))}</button>
+          <button class="icon-btn" data-del="${s.id}" aria-label="${esc(t('spoolDelete'))}">${icon('delete')}</button>
+        </div>
+      </div></article>`;
+  }).join('')}</div>` : `<p class="muted">${esc(t('spoolsEmpty'))}</p>`}`;
+
+  const form = $('#spForm', el);
+  $('#spAddBtn', el).onclick = () => { form.hidden = !form.hidden; if (!form.hidden) $('#s_brand', el).focus(); };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const w = parseNum($('#s_weight', el).value) || 1000;
+    const kbId = $('#s_type', el).value;
+    addSpool({ source: 'manual', brand: $('#s_brand', el).value.trim(), name: $('#s_name', el).value.trim(), type: getMaterial(kbId).name, kbId, color: $('#s_color', el).value, weight: w, remaining: w, location: $('#s_loc', el).value.trim() });
+    snackbar(t('spoolAdded'));
+    toolSpools(el);
+  };
+  const nfcBtn = $('#nfcBtn', el);
+  if (nfcBtn) nfcBtn.onclick = async () => {
+    if (nfcStop) { nfcStop(); nfcStop = null; toolSpools(el); return; }
+    try {
+      nfcStop = await scanNfc((sp) => { addSpool({ ...sp, kbId: kbIdForSpool(sp) }); snackbar(t('nfcRead', { name: `${sp.brand} ${sp.name}` })); toolSpools(el); }, (err) => snackbar(t('nfcErr_' + err)));
+      toolSpools(el);
+    } catch { nfcStop = null; snackbar(t('nfcErr_denied')); }
+  };
+  const update = (id, fn) => { const all = spools(); const s = all.find((x) => x.id === id); if (s) fn(s, all); saveSpools(all); toolSpools(el); };
+  $$('[data-dried]', el).forEach((b) => b.onclick = () => update(b.dataset.dried, (s) => { s.dried = today(); }));
+  $$('[data-empty]', el).forEach((b) => b.onclick = () => {
+    update(b.dataset.empty, (s, all) => { all.splice(all.indexOf(s), 1); });
+    const c = store.json('maintCounters', {}); c.spools = (c.spools || 0) + 1; store.setJson('maintCounters', c);
+  });
+  $$('[data-del]', el).forEach((b) => b.onclick = () => update(b.dataset.del, (s, all) => { all.splice(all.indexOf(s), 1); }));
+  $$('[data-use]', el).forEach((inp) => inp.onchange = () => {
+    const g = parseNum(inp.value);
+    if (!Number.isNaN(g)) update(inp.dataset.use, (s) => { s.remaining = Math.max(0, (s.remaining ?? s.weight ?? 0) - g); });
+  });
+}
+
+function toolSync(el) {
+  const code = store.get('syncCode', '');
+  const last = store.get('syncLast', '');
+  el.innerHTML = `<div class="cols">
+    <section class="card">
+      <h2 class="title-medium">${icon('save')} ${esc(t('backupExport'))}</h2>
+      <p>${esc(t('backupHelp'))}</p>
+      <div class="actions"><button class="btn filled" id="bkExport2">${icon('download')}${esc(t('backupExport'))}</button>
+        <label class="btn outlined">${icon('upload')}${esc(t('backupImport'))}<input type="file" id="bkImport2" accept="application/json,.json" hidden></label></div>
+    </section>
+    <section class="card">
+      <h2 class="title-medium">${icon('cloud_sync')} ${esc(t('syncTitle'))}</h2>
+      <p>${esc(t('syncHelp'))}</p>
+      ${code ? `<div class="sync-code" aria-label="${esc(t('syncCode'))}">${esc(code)}</div><p class="note">${esc(t('syncKeep'))}</p>
+        ${last ? `<p class="note">${esc(t('syncLast', { date: new Date(last).toLocaleString(getLang() === 'sk' ? 'sk-SK' : 'en-GB') }))}</p>` : ''}
+        <div class="actions"><button class="btn filled" id="syPush">${icon('cloud_upload')}${esc(t('syncPush'))}</button><button class="btn tonal" id="syPull">${icon('cloud_download')}${esc(t('syncPull'))}</button><button class="btn text" id="syForget">${icon('link_off')}${esc(t('syncForget'))}</button></div>`
+      : `<div class="actions"><button class="btn filled" id="syNew">${icon('key')}${esc(t('syncNew'))}</button></div>
+        <form id="syForm" class="triple two" autocomplete="off">${textField('syCode', t('syncCode'), '', 'inputmode="text" autocapitalize="characters"')}<button class="btn tonal" type="submit">${icon('login')}${esc(t('syncUse'))}</button></form>`}
+    </section></div>`;
+  $('#bkExport2', el).onclick = exportBackup;
+  $('#bkImport2', el).onchange = (e) => importBackup(e.target.files[0], () => toolSync(el));
+  const setCode = (c) => { store.set('syncCode', c); toolSync(el); };
+  $('#syNew', el)?.addEventListener('click', () => setCode(newSyncCode()));
+  $('#syForm', el)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const c = $('#syCode', el).value;
+    if (!validCode(c)) return snackbar(t('syncBadCode'));
+    setCode(normalizeCode(c).match(/.{4}/g).join('-'));
+  });
+  $('#syForget', el)?.addEventListener('click', () => { store.set('syncCode', ''); store.set('syncLast', ''); toolSync(el); });
+  $('#syPush', el)?.addEventListener('click', async () => {
+    try {
+      const updated = new Date().toISOString();
+      const box = await encryptJson(code, backupData());
+      const res = await fetch(`api/sync/${await syncId(code)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ box, updated, device: navigator.userAgent.match(/\(([^;)]+)/)?.[1] || '' }) });
+      if (!res.ok) throw new Error(res.status);
+      store.set('syncLast', updated); snackbar(t('syncPushed', { date: new Date(updated).toLocaleString(getLang() === 'sk' ? 'sk-SK' : 'en-GB') })); toolSync(el);
+    } catch { snackbar(t('syncError')); }
+  });
+  $('#syPull', el)?.addEventListener('click', async () => {
+    try {
+      const res = await fetch(`api/sync/${await syncId(code)}`, { cache: 'no-store' });
+      if (res.status === 404) return snackbar(t('syncNothing'));
+      if (!res.ok) throw new Error(res.status);
+      const rec = await res.json();
+      restoreBackup(await decryptJson(code, rec.box));
+      store.set('syncCode', code); store.set('syncLast', rec.updated);
+      snackbar(t('syncPulled', { device: rec.device || '?', date: new Date(rec.updated).toLocaleString(getLang() === 'sk' ? 'sk-SK' : 'en-GB') }));
+      renderShell();
+    } catch { snackbar(t('syncError')); }
+  });
+}
+
 // ---------- Bambu Studio ----------
 function viewStudio(root) {
   const lk = (title, url) => `<li><a href="${url}" target="_blank" rel="noopener">${esc(L(title))}</a></li>`;
@@ -790,7 +1077,7 @@ function viewStudio(root) {
     <section class="card"><h2 class="title-medium">${icon('smartphone')} ${esc(t('handyTitle'))}</h2><ul class="link-list">${STUDIO.handy.map(([ti, u]) => lk(ti, u)).join('')}</ul></section>
   </div>`;
   $$('[data-step]', root).forEach((b) => b.onclick = () => {
-    const key = `calDraft:${state.printerId}:${state.materialId}`;
+    const key = `calDraft:${state.printerId}:${nozzleKey(state.nozzle)}:${state.materialId}`;
     store.setJson(key, { ...store.json(key, {}), open: b.dataset.step });
     location.hash = '#calibration';
   });
@@ -799,32 +1086,53 @@ function viewStudio(root) {
 // ---------- Údržba ----------
 function viewMaintenance(root) {
   const s = setup();
-  const devices = [s.printerId, ...(s.useAms ? ['AMS_2_PRO'] : []), ...['H2S', 'A1', 'AMS_2_PRO'].filter((k) => k !== s.printerId && !(k === 'AMS_2_PRO' && s.useAms))];
-  const inSetup = (k) => k === s.printerId || (k === 'AMS_2_PRO' && s.useAms);
+  const mine = [s.printerId, ...(s.useAms ? [s.accessory.id] : [])];
+  const devices = [...mine, ...['H2S', 'AMS_2_PRO', 'A1', 'AMS_LITE'].filter((k) => !mine.includes(k))];
+  const inSetup = (k) => mine.includes(k);
   let cur = store.get('maintDev', devices[0]);
   if (!MAINTENANCE_DEVICES[cur]) cur = devices[0];
   const log = store.json('maintLog', {});
+  const counters = store.json('maintCounters', { spools: 0, hours: 0 });
   const dev = MAINTENANCE_DEVICES[cur];
-  const tasks = dev.tasks.map((x, i) => ({ ...x, i })).sort((a, b) => MAINT_INTERVALS[a.interval].order - MAINT_INTERVALS[b.interval].order);
+  const rank = { due: 0, soon: 1, ok: 2, unknown: 3 };
+  const tasks = dev.tasks.map((x, i) => ({ ...x, i, st: maintenanceStatus(x, log[`${cur}:${i}`], counters) }))
+    .sort((a, b) => rank[a.st.state] - rank[b.st.state] || MAINT_INTERVALS[a.interval].order - MAINT_INTERVALS[b.interval].order);
+  const stLabel = (st) => (st.state === 'unknown' ? '' : `<span class="chip small status ${st.state}">${esc(t(st.state === 'ok' ? 'okState' : st.state))}${st.daysLeft != null && st.daysLeft > 0 ? ` · ${esc(t('daysLeft', { n: st.daysLeft }))}` : ''}${st.spoolsLeft != null && st.spoolsLeft > 0 ? ` · ${esc(t('spoolsLeft', { n: st.spoolsLeft }))}` : ''}</span>`);
   root.innerHTML = `
   <h1 class="headline">${esc(t('navMaintenance'))}</h1>
   <p class="muted">${esc(t('maintIntro'))}</p>
   <div class="dev-tabs" role="tablist">${devices.map((k) => `
     <button role="tab" aria-selected="${k === cur}" class="dev-tab ${k === cur ? 'active' : ''}" data-dev="${k}">
       <img src="${MAINTENANCE_DEVICES[k].img}" alt=""><span>${esc(MAINTENANCE_DEVICES[k].name)}</span>${inSetup(k) ? '' : `<small>${esc(t('notInSetup'))}</small>`}</button>`).join('')}</div>
+  <section class="card counters">
+    <h2 class="title-medium">${icon('speed')} ${esc(t('counters'))}</h2>
+    <div class="counter-row">
+      <div><span class="label-medium muted">${esc(t('countSpools'))}</span><strong class="headline">${counters.spools || 0}</strong><button class="btn tonal small" id="cSpool">${icon('add')}${esc(t('addSpool'))}</button></div>
+      <div>${textField('cHours', t('countHours'), counters.hours || '')}</div>
+    </div>
+  </section>
   <section class="card">
     <div class="card-head"><div class="dev-head"><img src="${dev.img}" alt="" class="avatar-printer"><div><h2 class="title-large">${esc(dev.name)}</h2><p class="muted">${esc(L(dev.intro))}</p></div></div></div>
     <p class="banner">${icon('handyman')}<span><strong>${esc(t('tools'))}:</strong> ${esc(L(dev.tools))}</span></p>
     <ul class="maint">${tasks.map((x) => {
       const iv = MAINT_INTERVALS[x.interval];
-      const last = log[`${cur}:${x.i}`];
-      return `<li>${icon(iv.icon)}<div class="maint-body"><div class="maint-top"><strong>${esc(L(x.what))}</strong><span class="chip small">${esc(L(iv))}</span></div><p>${esc(L(x.how))}</p>
-        <div class="maint-foot">${last ? `<span class="label-medium accent">${icon('check_circle', 'fill')} ${esc(t('lastDone', { date: fmtDate(last) }))}</span>` : ''}<button class="btn text small" data-done="${x.i}">${icon('task_alt')}${esc(t('markMaintDone'))}</button></div></div></li>`;
+      const lastRaw = log[`${cur}:${x.i}`];
+      const last = typeof lastRaw === 'string' ? { date: lastRaw } : lastRaw;
+      return `<li class="${x.st.state}">${icon(iv.icon)}<div class="maint-body"><div class="maint-top"><strong>${esc(L(x.what))}</strong><span class="chip small">${esc(x.every?.spools ? t('everySpools', { n: x.every.spools }) : L(iv))}</span></div><p>${esc(L(x.how))}</p>
+        <div class="maint-foot">${stLabel(x.st)}<span class="label-medium ${last ? 'accent' : 'muted'}">${last ? `${icon('check_circle', 'fill')} ${esc(t('lastDone', { date: fmtDate(last.date) }))}` : esc(t('neverDone'))}</span><button class="btn text small" data-done="${x.i}">${icon('task_alt')}${esc(t('markMaintDone'))}</button></div></div></li>`;
     }).join('')}</ul>
     <a class="btn tonal" href="${dev.wiki}" target="_blank" rel="noopener">${icon('open_in_new')}${esc(t('officialGuide'))}</a>
   </section>`;
+  const saveCounters = (c) => store.setJson('maintCounters', c);
   $$('[data-dev]', root).forEach((b) => b.onclick = () => { store.set('maintDev', b.dataset.dev); viewMaintenance(root); });
-  $$('[data-done]', root).forEach((b) => b.onclick = () => { const l = store.json('maintLog', {}); l[`${cur}:${b.dataset.done}`] = today(); store.setJson('maintLog', l); viewMaintenance(root); });
+  $$('[data-done]', root).forEach((b) => b.onclick = () => {
+    const l = store.json('maintLog', {});
+    l[`${cur}:${b.dataset.done}`] = { date: today(), spools: counters.spools || 0, hours: counters.hours || 0 };
+    store.setJson('maintLog', l);
+    viewMaintenance(root);
+  });
+  $('#cSpool', root).onclick = () => { counters.spools = (counters.spools || 0) + 1; saveCounters(counters); viewMaintenance(root); };
+  $('#cHours', root).onchange = (e) => { const h = parseNum(e.target.value); counters.hours = Number.isNaN(h) ? 0 : h; saveCounters(counters); };
 }
 
 // ---------- Slovník ----------
@@ -868,15 +1176,15 @@ function viewGlossary(root) {
 // ---------- Výber zostavy v hlavičke ----------
 function renderDeviceMenu() {
   const menu = $('#deviceMenu');
-  const ams = accessoryCompatible(state.printerId);
+  const acc = getAccessory(state.printerId);
   menu.innerHTML = `
     <p class="label-medium muted">${esc(t('printerSection'))}</p>
     ${Object.values(PRINTERS).map((x) => `<button role="menuitemradio" aria-checked="${x.id === state.printerId}" class="menu-item ${x.id === state.printerId ? 'selected' : ''}" data-mprinter="${x.id}">
       <span class="avatar"><img src="${getSetup(x.id).printerImg}" alt=""></span><span><strong>${esc(x.name)}</strong><small>${esc(t('printerDesc_' + x.id))}</small></span>${x.id === state.printerId ? icon('check') : ''}</button>`).join('')}
     <div class="menu-divider"></div>
     <p class="label-medium muted">${esc(t('accessorySection'))}</p>
-    <label class="menu-item ${ams ? '' : 'disabled'}"><span class="avatar"><img src="${AMS_2_PRO.img}" alt=""></span><span><strong>AMS 2 Pro</strong><small>${esc(ams ? t('useAccessory') : t('amsIncompatible'))}</small></span>
-      <span class="switch compact"><input type="checkbox" id="mAms" ${setup().useAms ? 'checked' : ''} ${ams ? '' : 'disabled'}><span class="track"><span class="thumb"></span></span></span></label>
+    <label class="menu-item"><span class="avatar"><img src="${acc.img}" alt=""></span><span><strong>${esc(acc.name)}</strong><small>${esc(t('useAccessory', { acc: acc.name }))}</small></span>
+      <span class="switch compact"><input type="checkbox" id="mAms" ${setup().useAms ? 'checked' : ''}><span class="track"><span class="thumb"></span></span></span></label>
     <div class="menu-divider"></div>
     <a class="menu-item link" href="#home">${icon('info')}<span>${esc(t('deviceDetails'))}</span></a>`;
   $$('[data-mprinter]', menu).forEach((b) => b.onclick = () => { setPrinter(b.dataset.mprinter); renderShell(); renderDeviceMenu(); });
@@ -892,7 +1200,7 @@ function toggleMenu(open) {
 }
 
 // ---------- Shell ----------
-const VIEWS = { home: viewHome, wizard: viewWizard, calibration: viewCalibration, troubleshoot: viewTroubleshoot, guides: viewGuides, materials: viewMaterials, studio: viewStudio, maintenance: viewMaintenance, glossary: viewGlossary };
+const VIEWS = { home: viewHome, wizard: viewWizard, calibration: viewCalibration, troubleshoot: viewTroubleshoot, tools: viewTools, guides: viewGuides, materials: viewMaterials, studio: viewStudio, maintenance: viewMaintenance, glossary: viewGlossary };
 const route = () => { const r = location.hash.slice(1); return VIEWS[r] ? r : 'home'; };
 
 function renderShell() {
@@ -901,7 +1209,7 @@ function renderShell() {
   document.documentElement.lang = getLang();
   document.title = `${t('appTitle')} · ${t(ROUTES.find((x) => x.id === r).label)}`;
   $('#appTitle').textContent = t('appTitle');
-  $('#printerBtn').innerHTML = `<span class="avatar"><img src="${s.printerImg}" alt=""></span><span class="pill-text"><strong>${esc(state.printerId)}</strong>${s.useAms ? '<small>+ AMS 2 Pro</small>' : ''}</span>${icon('expand_more')}`;
+  $('#printerBtn').innerHTML = `<span class="avatar"><img src="${s.printerImg}" alt=""></span><span class="pill-text"><strong>${esc(state.printerId)}</strong>${s.useAms ? `<small>+ ${esc(s.accessoryName)}</small>` : ''}</span>${icon('expand_more')}`;
   $('#printerBtn').setAttribute('aria-label', t('deviceMenu'));
   $('#lang').textContent = getLang() === 'sk' ? 'EN' : 'SK';
   $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version"><a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${icon('new_releases')} v${VERSION} · Changelog</a> · <a href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a></p>`;
@@ -933,4 +1241,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('click', (e) => { if (!$('#deviceMenu').hidden && !e.target.closest('#deviceMenu')) toggleMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMenu(false); });
   renderShell();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      if (!navigator.serviceWorker.controller) {
+        reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', (e) => { if (e.target.state === 'activated') snackbar(t('offlineReady')); }));
+      }
+    }).catch(() => {});
+  }
 });

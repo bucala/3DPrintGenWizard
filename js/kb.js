@@ -22,6 +22,7 @@ export const PRINTERS = {
     wifiBands: ['2.4GHz', '5GHz'],
     maxPowerW220V: 2050,
     supportsAms2Pro: true,
+    accessory: 'AMS_2_PRO',
     maintenanceUrl: 'https://wiki.bambulab.com/en/h2s/maintenance/period-maintenance',
   },
   A1: {
@@ -43,6 +44,7 @@ export const PRINTERS = {
     clearanceMm: { front: 90, rear: 198 },
     // AMS 2 Pro nie je v znalostnej báze uvedený ako príslušenstvo pre A1 (A1 používa AMS lite).
     supportsAms2Pro: false,
+    accessory: 'AMS_LITE',
     maintenanceUrl: 'https://wiki.bambulab.com/en/a1/maintenance/basic-maintenance',
   },
 };
@@ -62,12 +64,35 @@ export const AMS_2_PRO = {
   rfid: true,
 };
 
+// AMS lite – vybavenie pre A1 (Bambu Lab Wiki: AMS lite FAQ, Introduction, Basic maintenance).
+export const AMS_LITE = {
+  id: 'AMS_LITE',
+  name: 'AMS lite',
+  model: '',
+  compatiblePrinters: ['A1'],
+  img: 'assets/printers/ams-lite.svg',
+  maintenanceUrl: 'https://wiki.bambulab.com/en/ams-lite/maintenance/basic-maintenance',
+  slots: 4,
+  maxDryingTempC: null,
+  spoolWidthMm: [40, 68],
+  spoolInnerDiameterMm: [53, 58],
+  filamentDiameterMm: 1.75,
+  rfid: true,
+};
+
+export const ACCESSORIES = { AMS_2_PRO, AMS_LITE };
+/** Systém AMS kompatibilný s tlačiarňou (H2S → AMS 2 Pro, A1 → AMS lite). */
+export function getAccessory(printerId) {
+  return Object.values(ACCESSORIES).find((a) => a.compatiblePrinters.includes(printerId)) || null;
+}
+
 // ams:  'ok'        – povolené, AMS 2 Pro ho plne vysuší (65 °C)
 //       'partial'   – povolené, sušenie len čiastočné (odporúčané AMS HT)
 //       'dryFirst'  – povolené iba vysušené (PVA/BVOH)
 //       'forbidden' – zakázané (riziko zaseknutia / poškodenia podávača)
 //       'unlisted'  – nie je v zozname povolených materiálov
 // a1:   'ideal' | 'notRecommended' | 'unlisted'
+// amsLite (doplnené nižšie): 'ok' | 'notRecommended' | 'forbidden'
 export const MATERIALS = [
   { id: 'PLA', name: 'PLA', nozzle: [190, 230], bed: [35, 65], abrasive: false, ams: 'ok', a1: 'ideal' },
   { id: 'PETG', name: 'PETG', nozzle: [230, 260], bed: [60, 80], abrasive: false, ams: 'ok', a1: 'ideal' },
@@ -94,6 +119,11 @@ export const MATERIALS = [
   { id: 'GENERIC_CF_GF', name: 'Iný CF/GF kompozit (Other CF/GF)', nozzle: [240, 300], bed: [60, 100], abrasive: true, ams: 'forbidden', a1: 'notRecommended' },
 ];
 
+// AMS lite: nepoužívať pružné materiály (TPU ≤ 95A, TPE), nasiakavé PVA/BVOH; vláknové kompozity tretích strán sa neodporúčajú
+// (výnimka Bambu PLA-CF). TPU for AMS (≥ 55D) je v poriadku.
+const AMS_LITE_RULES = { TPU: 'forbidden', TPE: 'forbidden', PVA: 'forbidden', BVOH: 'forbidden', PETG_CF: 'notRecommended', PAHT_CF: 'notRecommended', PET_CF: 'notRecommended', PPA_CF: 'notRecommended', PPS_CF: 'notRecommended', GENERIC_CF_GF: 'notRecommended' };
+for (const m of MATERIALS) m.amsLite = AMS_LITE_RULES[m.id] || 'ok';
+
 // Orientačné kalibračné rozsahy pre klasickú trysku 0,4 mm a suchý filament.
 // Zdroj: tabuľky „Pressure Advance“ a „Maximální objemová rychlost“ (VYTISKNUTO.).
 // Slúžia na nastavenie rozsahu testu a kontrolu výsledku – skutočnú hodnotu určí až kalibrácia.
@@ -113,6 +143,7 @@ export const PREFLIGHT = {
   H2S: ['h2sSafetyKey', 'h2sFoam'],
   A1: ['a1Cable', 'a1Clearance', 'a1Wifi'],
   AMS: ['amsSpoolSize', 'amsDryPva', 'amsNoSoftTpu'],
+  AMS_LITE: ['amsLiteSpool', 'amsLitePlacement', 'amsLiteNoFlex'],
 };
 
 export function getMaterial(id) {

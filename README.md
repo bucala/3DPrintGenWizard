@@ -9,7 +9,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 
 [![Live demo](https://img.shields.io/badge/▶_Spustiť_online-3dprintgenwizard.workers.dev-00AE42?style=for-the-badge&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 
-[![Verzia](https://img.shields.io/badge/verzia-1.2.0-006d32?style=flat-square)](CHANGELOG.md)
+[![Verzia](https://img.shields.io/badge/verzia-1.3.0-006d32?style=flat-square)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-E05735?style=flat-square)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosting-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 [![Material Design 3](https://img.shields.io/badge/UI-Material%20Design%203-757575?style=flat-square&logo=materialdesign&logoColor=white)](https://m3.material.io)
@@ -27,16 +27,18 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 
 | | Modul | Čo robí |
 |:-:|:--|:--|
-| 🖨️ | **Zariadenia** | Zostava = tlačiareň (**H2S** alebo **A1**) + vybavenie (**AMS 2 Pro**, len pre H2S). Kompletné špecifikácie všetkých zariadení, rýchle prepínanie zostavy z hlavičky. |
+| 🖨️ | **Zariadenia** | Zostava = tlačiareň (**H2S** alebo **A1**) + vybavenie (**AMS 2 Pro** pre H2S, **AMS lite** pre A1). Kompletné špecifikácie všetkých zariadení, rýchle prepínanie zostavy z hlavičky. |
 | ✅ | **Živá validácia** | Používa tvoje **kalibrované profily** (max. objemová rýchlosť, teplota). |
 | ✅ | **Limity a pravidlá** | Slidery pre teploty, výšku vrstvy, šírku čiary a rýchlosť. Kontroluje limity tlačiarne, objemový prietok (s meračom), tlačový objem, trysky a pravidlá **AMS 2 Pro** (zakázané TPU ≤ 95A, TPE, PET-CF a CF/GF; PVA/BVOH len suché; rozmery cievok). |
 | 📖 | **Obrázkové návody** | Krokový sprievodca **H2S** (19 krokov, s AMS 2 Pro 26) a **A1** (19 krokov) s ilustráciami, náhľadmi, uloženým postupom a ovládaním šípkami. |
 | 🧵 | **Databáza filamentov** | Zabudovaná celá databáza [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-database): **144 značiek, 16 539 materiálov**. Vyhľadávanie, filtre a kompatibilita s vybranou tlačiarňou; tlačidlo „Použiť vo validácii“ prenesie teploty výrobcu. |
-| 🎯 | **Kalibrácia → Bambu Studio** | 5-krokový postup pre filament (teplota, prietok, Pressure Advance, max. objemová rýchlosť, retrakcia) s odporúčanými rozsahmi testov. Stiahnutie **STL kocky** na presnú kalibráciu prietoku a **export presetu filamentu (.json)** na import do Bambu Studio. |
+| 🎯 | **Kalibrácia → Bambu Studio** | 5-krokový postup pre filament (teplota, prietok, Pressure Advance, max. objemová rýchlosť, retrakcia) s odporúčanými rozsahmi testov. Kalibrácia podľa **trysky 0,2–0,8 mm**, hotový **projekt .3mf** na presnú kalibráciu prietoku a **export presetu filamentu (.json)** – oba **overené v skutočnom Bambu Studio 2.9.2** (126/126 kombinácií). |
+| 🧰 | **Nástroje** | Kalkulačka ceny tlače, sušenie podľa oficiálnej tabuľky Bambu Lab, **sklad cievok s NFC (OpenPrintTag)**, záloha a **šifrovaná synchronizácia** medzi zariadeniami. |
+| 📲 | **Offline aplikácia** | Inštalácia na plochu telefónu (PWA), funguje aj bez internetu. |
 | 🩺 | **Problémy** | 18 chýb tlače (stringing, warping, vrchná plocha, ghosting…) s ilustráciou „problém / správne“, príčinami a presnými parametrami Bambu Studio na opravu, prepojené na kalibračné testy. |
 | 🖥️ | **Bambu Studio** | Priame odkazy na oficiálnu wiki (kalibrácie, nastavenia, riešenie problémov), pracovný postup a Bambu Handy. |
 | 📚 | **Slovník** | 65 vlastných pojmov v 7 kategóriách, slovensky aj anglicky, s vyhľadávaním. |
-| 🛠️ | **Údržba** | Samostatné plány pre **H2S**, **AMS 2 Pro** a **A1** podľa oficiálnej wiki, s intervalmi a záznamom „hotovo dnes“. |
+| 🛠️ | **Údržba** | Plány pre **H2S**, **AMS 2 Pro**, **A1** a **AMS lite** podľa oficiálnej wiki; počítadlo cievok a hodín, stav „na rade / čoskoro / v poriadku“. |
 | 🌗 | **Material Design 3** | Navigačný rail na počítači a spodná lišta na mobile, svetlý aj tmavý režim, SK/EN jedným klikom. |
 
 ## 📸 Snímky obrazovky
@@ -53,6 +55,10 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
   <tr>
     <td><img src="docs/screenshots/troubleshoot.webp" alt="Problémy"><br><sub><b>Problémy</b> – prehľad chýb tlače</sub></td>
     <td><img src="docs/screenshots/troubleshoot-detail.webp" alt="Detail problému"><br><sub><b>Detail</b> – ilustrácia, príčiny a nastavenia v Bambu Studio</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/tools.webp" alt="Nástroje"><br><sub><b>Nástroje</b> – kalkulačka ceny tlače</sub></td>
+    <td><img src="docs/screenshots/spools.webp" alt="Sklad cievok"><br><sub><b>Sklad cievok</b> – ručne, z databázy alebo cez NFC</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/calibration.webp" alt="Kalibrácia"><br><sub><b>Kalibrácia</b> – postup, výsledky a export presetu pre Bambu Studio</sub></td>
@@ -193,7 +199,7 @@ V repozitári nastav:
 
 ## 📝 Verzie a changelog
 
-Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.2.0** sa zobrazuje v pätičke aplikácie.
+Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.3.0** sa zobrazuje v pätičke aplikácie.
 
 ```bash
 # 1. zmeny zapisuj do sekcie [Unreleased] v CHANGELOG.md
@@ -203,6 +209,27 @@ git commit -am "Release v1.1.0" && git tag v1.1.0 && git push --follow-tags
 ```
 
 Tag `v*` spustí workflow [`release.yml`](.github/workflows/release.yml), ktorý vytvorí GitHub Release s textom z changelogu. Test `tests/release.test.js` stráži, aby sa verzia v `package.json`, `js/version.js` a `CHANGELOG.md` zhodovala.
+
+## ✅ Overenie so skutočným Bambu Studio
+
+<details>
+<summary><b>Ako sú overené presety a projekty .3mf</b></summary>
+
+Bambu Studio (flatpak `com.bambulab.BambuStudio`) sa dá spustiť v príkazovom riadku. Skript vygeneruje preset pre každý materiál × tlačiareň × trysku, slicuje 20 mm kocku a v G-code skontroluje flow ratio, max. objemovú rýchlosť, teplotu a názov presetu:
+
+```bash
+flatpak install flathub com.bambulab.BambuStudio
+scripts/verify_bambu_studio.sh            # → OK=126 FAIL=0
+python3 scripts/build_calibration_3mf.py /var/lib/flatpak/app/com.bambulab.BambuStudio/current/active/files/share/BambuStudio/profiles/BBL assets/calibration
+```
+
+Grafický import (*Súbor → Import → Import Configs…*) používa rovnaký parser konfigurácie.
+
+</details>
+
+## 🔐 Synchronizácia a súkromie
+
+Synchronizácia nepotrebuje účet. Dáta sa v prehliadači zašifrujú (PBKDF2 + AES-256-GCM) kľúčom odvodeným zo synchronizačného kódu a na server (Cloudflare KV) sa uloží len šifrovaný blok pod SHA-256 kódu. Server nevidí kód ani obsah; neaktívne záznamy sa po roku zmažú.
 
 ## 🔄 Aktualizácia databázy filamentov
 
@@ -231,4 +258,4 @@ Run `npm start` locally, `npm test` for tests and `npm run deploy` to deploy.
 
 </details>
 
-<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.2.0</a></sub></div>
+<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.3.0</a></sub></div>

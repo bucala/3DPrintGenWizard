@@ -144,4 +144,27 @@ export const DEVICE_SPECS = {
       [T('Pripojenie', 'Connection'), T('Bambu Bus 6-pin z tlačiarne H2 alebo externý adaptér', 'Bambu Bus 6-pin from an H2 printer or external adapter')],
     ] },
   ],
+  AMS_LITE: [
+    { title: T('Systém', 'System'), icon: 'inventory', rows: [
+      [T('Počet slotov', 'Slots'), T('4 (max. 4 farby)', '4 (up to 4 colours)')],
+      [T('Kompatibilita', 'Compatibility'), T('Tlačiarne A1 (k jednej tlačiarni 1 AMS lite); nie X1 / P1', 'A1 series (one AMS lite per printer); not X1 / P1')],
+      [T('Podávanie', 'Feeding'), T('Podávač v každom slote, otočný držiak cievky, max. dĺžka podávania 1,2 m', 'Feeder per slot, rotary spool holder, max feeding distance 1.2 m')],
+      [T('Senzory', 'Sensors'), T('Detekcia filamentu, odometer, snímač otáčok, detekcia zamotania nad hlavou', 'Filament detection, odometer, speed sensor, tangle detection above the toolhead')],
+      [T('RFID', 'RFID'), T('Áno – filamenty Bambu', 'Yes – Bambu filaments')],
+      [T('Sušenie', 'Drying'), T('Nie – otvorený systém', 'No – open system')],
+    ] },
+    { title: T('Cievky a materiály', 'Spools & filaments'), icon: 'album', rows: [
+      [T('Šírka cievky', 'Spool width'), '40–68 mm'],
+      [T('Vnútorný priemer cievky', 'Spool inner diameter'), '53–58 mm'],
+      [T('Nepoužívať', 'Do not use'), T('TPU 95A a mäkšie, TPE, nasiakavé PVA, krehké/tvrdé vlákna tretích strán (PA/PET/PLA-CF/GF)', 'TPU 95A and softer, TPE, absorbent PVA, brittle/hard third-party fibres (PA/PET/PLA-CF/GF)')],
+      [T('Povolené TPU', 'Allowed TPU'), T('55D, 77D alebo tvrdšie (napr. TPU for AMS)', '55D, 77D or harder (e.g. TPU for AMS)')],
+      [T('Kompozity', 'Composites'), T('Bambu PLA-CF áno, ostatné CF/GF neodporúčané', 'Bambu PLA-CF yes, other CF/GF not recommended')],
+    ] },
+    { title: T('Prostredie a umiestnenie', 'Environment & placement'), icon: 'thermostat', rows: [
+      [T('Teplota okolia', 'Ambient temperature'), '10–30 °C'],
+      [T('Vlhkosť', 'Humidity'), '< 85 %'],
+      [T('Vzdialenosť od tlačiarne', 'Distance to printer'), T('cca 50 mm, PTFE trubičky bez ostrých ohybov', 'about 50 mm, no sharp PTFE bends')],
+      [T('PTFE trubičky (A1)', 'PTFE tubes (A1)'), '2 × 730 mm + 2 × 850 mm'],
+    ] },
+  ],
 };

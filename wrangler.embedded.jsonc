@@ -6,6 +6,7 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "preview_urls": false,
-  "rules": [{ "type": "Data", "globs": ["**/*.png", "**/*.webp"], "fallthrough": false }],
+  "kv_namespaces": [{ "binding": "SYNC", "id": "693fc3390c2a4bd0870f2ac5be04a186" }],
+  "rules": [{ "type": "Data", "globs": ["**/*.png", "**/*.webp", "**/*.3mf"], "fallthrough": false }],
   "observability": { "enabled": true }
 }

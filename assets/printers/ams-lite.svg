@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 170">
+  <!-- Schematická ilustrácia AMS lite (vlastná kresba): stojan so 4 cievkami -->
+  <g fill="#f4f6f3" stroke="#3a3f3b" stroke-width="2.5" stroke-linejoin="round">
+    <rect x="94" y="26" width="12" height="122" rx="3"/>
+    <rect x="40" y="146" width="120" height="14" rx="6"/>
+    <circle cx="62" cy="58" r="30"/><circle cx="138" cy="58" r="30"/>
+    <circle cx="62" cy="114" r="30"/><circle cx="138" cy="114" r="30"/>
+  </g>
+  <g fill="none" stroke="#3a3f3b" stroke-width="1.5">
+    <circle cx="62" cy="58" r="20"/><circle cx="138" cy="58" r="20"/><circle cx="62" cy="114" r="20"/><circle cx="138" cy="114" r="20"/>
+  </g>
+  <g fill="#3a3f3b"><circle cx="62" cy="58" r="7"/><circle cx="138" cy="58" r="7"/><circle cx="62" cy="114" r="7"/><circle cx="138" cy="114" r="7"/></g>
+  <g fill="#00ae42"><rect x="90" y="16" width="20" height="12" rx="3"/></g>
+</svg>

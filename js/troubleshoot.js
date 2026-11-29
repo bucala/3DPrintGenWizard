@@ -120,7 +120,7 @@ export const PROBLEMS = [
     symptom: T('Tenké vlákna alebo „pavučina“ medzi časťami modelu.', 'Thin hairs or “cobwebs” between parts of the model.'),
     causes: T(['Vlhký filament (najmä PETG, PA, TPU)', 'Príliš vysoká teplota trysky', 'Krátka alebo pomalá retrakcia', 'Dlhé presuny nad prázdnom'], ['Wet filament (especially PETG, PA, TPU)', 'Nozzle temperature too high', 'Short or slow retraction', 'Long travel moves over open space']),
     fixes: [
-      F('hardware', T('AMS 2 Pro / sušička', 'AMS 2 Pro / dryer'), T('Sušenie filamentu', 'Filament drying'), T('Vysuš cievku (PETG 65 °C / 8 h, PLA 55 °C / 8 h) – najčastejšia príčina.', 'Dry the spool (PETG 65 °C / 8 h, PLA 55 °C / 8 h) – the most common cause.')),
+      F('hardware', T('AMS 2 Pro / sušička', 'AMS 2 Pro / dryer'), T('Sušenie filamentu', 'Filament drying'), T('Vysuš cievku – najčastejšia príčina (AMS 2 Pro: PLA 45 °C / 12 h, PETG 65 °C / 8 h; viac v Nástroje → Sušenie).', 'Dry the spool – the most common cause (AMS 2 Pro: PLA 45 °C / 12 h, PETG 65 °C / 8 h; see Tools → Drying).')),
       F('filament', 'Filament → Nozzle temperature', 'Other layers', T('Zníž o 5–10 °C (nie pod spodnú hranicu materiálu).', 'Lower by 5–10 °C (not below the material minimum).'), 'nozzle_temperature'),
       F('filament', 'Setting Overrides → Retraction', 'Length', T('Zvýš po 0,2 mm (priamy extrudér bežne 0,4–1,2 mm) – použi test retrakcie.', 'Increase in 0.2 mm steps (direct drive usually 0.4–1.2 mm) – run the retraction test.'), 'retraction_length'),
       F('filament', 'Setting Overrides → Retraction', 'Wipe while retracting', T('Zapni.', 'Enable.'), 'wipe'),

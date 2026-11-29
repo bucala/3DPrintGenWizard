@@ -54,7 +54,10 @@ test('guides: every step has an existing image and both languages', () => {
     assert.ok(GUIDES[s.guide], s.key);
     assert.ok(existsSync(root + s.img) && existsSync(root + s.printerImg), s.img);
   }
-  assert.equal(getSetup('A1', true).useAms, false); // AMS 2 Pro nie je pre A1
+  assert.equal(getSetup('A1', true).accessoryName, 'AMS lite');
+  assert.equal(getSetup('H2S', true).accessoryName, 'AMS 2 Pro');
+  assert.equal(getSetup('H2S', false).guide, 'h2s');
+  assert.equal(getSetup('H2S', true).guide, 'h2s-ams');
 });
 
 test('glossary entries are complete and unique', () => {
@@ -75,8 +78,8 @@ test('UI strings exist for every printer and nothing mentions the laser', () => 
 });
 
 test('device specs and maintenance cover H2S, A1 and AMS 2 Pro', () => {
-  for (const k of ['H2S', 'A1', 'AMS_2_PRO']) {
-    assert.ok(DEVICE_SPECS[k].length >= 4, k);
+  for (const k of ['H2S', 'A1', 'AMS_2_PRO', 'AMS_LITE']) {
+    assert.ok(DEVICE_SPECS[k].length >= 3, k);
     for (const g of DEVICE_SPECS[k]) for (const [label] of g.rows) assert.ok(label.sk && label.en);
     const m = MAINTENANCE_DEVICES[k];
     assert.match(m.wiki, /^https:\/\/wiki\.bambulab\.com\/en\//);
@@ -98,10 +101,10 @@ test('Bambu Studio preset matches the import format', () => {
   const p = buildStudioPreset({ printerId: 'H2S', materialId: 'PETG', name: 'Prusament PETG', vendor: 'Prusament', results: { temp: 245, flow: 0.962, pa: 0.04, mvs: 16.5, retraction: 0.6 }, bedTemp: 75 });
   assert.equal(p.name, 'Prusament PETG @BBL H2S');
   assert.equal(p.from, 'User');
-  assert.equal(p.inherits, STUDIO_PROFILES.PETG.H2S.inherits);
+  assert.equal(p.inherits, STUDIO_PROFILES.PETG.H2S['0.4'].inherits);
   assert.deepEqual(p.filament_settings_id, [p.name]);
   assert.match(p.version, /^\d+\.\d+\.\d+\.\d+$/);
-  assert.equal(p.filament_flow_ratio.length, STUDIO_PROFILES.PETG.H2S.filament_flow_ratio.length);
+  assert.equal(p.filament_flow_ratio.length, STUDIO_PROFILES.PETG.H2S['0.4'].filament_flow_ratio.length);
   assert.deepEqual(p.nozzle_temperature, Array(p.nozzle_temperature.length).fill('245'));
   assert.match(p.filament_notes, /K\) = 0\.04/);
   const a1 = buildStudioPreset({ printerId: 'A1', materialId: 'PLA', results: { flow: 0.98 } });
@@ -120,4 +123,24 @@ test('validation uses a calibrated max volumetric speed', () => {
   const base = { printerId: 'H2S', materialId: 'PLA', layerHeightMm: 0.2, lineWidthMm: 0.42, speedMmS: 200 };
   const c = validateSetup({ ...base, calibration: { mvs: 15 } }).map((i) => i.code);
   assert.ok(c.includes('flowOverCalibrated') && !c.includes('notCalibrated'));
+});
+
+test('per-nozzle presets inherit the matching Bambu Studio profile', () => {
+  const p02 = buildStudioPreset({ printerId: 'H2S', materialId: 'PLA', nozzle: 0.2, name: 'X', results: { flow: 0.95 } });
+  assert.equal(p02.inherits, 'Generic PLA @BBL H2S 0.2 nozzle');
+  assert.equal(p02.name, 'X @BBL H2S 0.2 nozzle');
+  const p06 = buildStudioPreset({ printerId: 'A1', materialId: 'ABS', nozzle: 0.6, name: 'Y' });
+  assert.equal(p06.inherits, 'Generic ABS @BBL A1');
+  assert.equal(buildStudioPreset({ printerId: 'H2S', materialId: 'PPA_CF', nozzle: 0.2 }), null);
+  const plan = calibrationPlan('H2S', 'PLA', 0.2);
+  assert.equal(plan.flowRate.lineWidth, 0.2);
+  assert.ok(plan.mvs.end < calibrationPlan('H2S', 'PLA', 0.4).mvs.end);
+});
+
+test('calibration 3MF projects exist for every printer and nozzle', () => {
+  for (const pid of ['H2S', 'A1']) for (const nz of ['0.2', '0.4', '0.6', '0.8']) {
+    const f = root + `assets/calibration/flow-cube-${pid}-${nz}.3mf`;
+    assert.ok(existsSync(f), f);
+    assert.equal(readFileSync(f).subarray(0, 2).toString(), 'PK');
+  }
 });

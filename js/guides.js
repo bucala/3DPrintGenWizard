@@ -6,9 +6,9 @@ const H = (p) => `assets/guides/h2s-ams/p${String(p).padStart(2, '0')}.webp`;
 const A = (p) => `assets/guides/a1/p${String(p).padStart(2, '0')}.webp`;
 
 export const GUIDES = {
-  h2s: {
+  'h2s-ams': {
     printer: 'H2S',
-    title: { sk: 'H2S – prvé spustenie', en: 'H2S – first setup' },
+    title: { sk: 'H2S + AMS 2 Pro – prvé spustenie', en: 'H2S + AMS 2 Pro – first setup' },
     source: 'Bambu Lab H2S AMS Combo Quick Start Guide (PF003-S | SA007)',
     video: 'https://bambulab.com/h2s-quick-start',
     steps: [
@@ -161,4 +161,22 @@ export const GUIDES = {
         en: ['Print Files → pick a preloaded model.', 'Enable Use AMS (with AMS lite); Bed leveling recommended; optional Timelapse and Flow Dynamics Calibration.'] },
     ],
   },
+};
+
+// Samostatná H2S bez AMS: vlastné strany z H2S Quick Start Guide (PF003-S), texty zhodné s krokmi AMS Combo.
+const H2 = (p) => `assets/guides/h2s/p${String(p).padStart(2, '0')}.webp`;
+const STANDALONE_PAGE = { 4: 4, 5: 5, 6: 6, 7: 7, 9: 8, 10: 9, 11: 10, 12: 11, 13: 12, 16: 13, 17: 14, 21: 15, 22: 16, 23: 17, 24: 18, 25: 19, 26: 20, 28: 21, 29: 22 };
+GUIDES.h2s = {
+  printer: 'H2S',
+  title: { sk: 'H2S – prvé spustenie', en: 'H2S – first setup' },
+  source: 'Bambu Lab H2S Quick Start Guide (PF003-S)',
+  video: 'https://bambulab.com/h2s-quick-start',
+  steps: GUIDES['h2s-ams'].steps
+    .filter((st) => !st.ams)
+    .map((st) => {
+      const page = Number(st.img.match(/p(\d+)\.webp$/)[1]);
+      const out = { ...st, img: H2(STANDALONE_PAGE[page]) };
+      if (page === 28) out.title = { sk: 'Prvá tlač', en: 'First print' };
+      return out;
+    }),
 };

@@ -1,5 +1,5 @@
 // Validačné pravidlá, kalibračný postup a export pre Bambu Studio. Čisté funkcie bez DOM – testované v tests/.
-import { PRINTERS, AMS_2_PRO, PREFLIGHT, getMaterial, getCalibrationRanges } from './kb.js';
+import { PRINTERS, PREFLIGHT, getMaterial, getCalibrationRanges, getAccessory } from './kb.js';
 import { STUDIO_PROFILES } from './studio-profiles.js';
 
 const round = (v, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
@@ -50,19 +50,22 @@ export function checkCalibrationResult(materialId, kind, value) {
 /** Konfigurácia: tlačiareň + príslušenstvo (AMS 2 Pro). */
 export function getSetup(printerId, useAms = false) {
   const p = PRINTERS[printerId] ? printerId : 'H2S';
-  const ams = Boolean(useAms) && AMS_2_PRO.compatiblePrinters.includes(p);
+  const acc = getAccessory(p);
+  const ams = Boolean(useAms) && Boolean(acc);
   return {
-    key: `${p}${ams ? '+AMS' : ''}`,
+    key: `${p}${ams ? '+' + acc.id : ''}`,
     printerId: p,
     useAms: ams,
+    accessory: acc,
+    accessoryName: acc ? acc.name : '',
     img: p === 'A1' ? 'assets/printers/a1.png' : ams ? 'assets/printers/h2s-ams.png' : 'assets/printers/h2s.png',
     printerImg: p === 'A1' ? 'assets/printers/a1.png' : 'assets/printers/h2s.png',
-    guide: p === 'A1' ? 'a1' : 'h2s',
+    guide: p === 'A1' ? 'a1' : ams ? 'h2s-ams' : 'h2s',
   };
 }
 
 export function accessoryCompatible(printerId) {
-  return AMS_2_PRO.compatiblePrinters.includes(printerId);
+  return Boolean(getAccessory(printerId));
 }
 
 // ---------- Validácia ----------
@@ -81,17 +84,26 @@ export function validateSetup(input) {
   const cal = input.calibration || null;
 
   if (input.useAms) {
-    if (!accessoryCompatible(p.id)) add('error', 'amsNotSupported', { printer: p.name });
-    if (m) {
-      if (m.ams === 'forbidden') add('error', 'amsForbidden', { material: m.name, alt: p.id === 'H2S' ? 'h2s' : 'ext' });
-      else if (m.ams === 'dryFirst') add('warning', 'amsDryFirst', { material: m.name });
-      else if (m.ams === 'partial') add('info', 'amsPartialDry', { material: m.name, temp: AMS_2_PRO.maxDryingTempC });
-      else if (m.ams === 'unlisted') add('warning', 'amsUnlisted', { material: m.name });
+    const acc = getAccessory(p.id);
+    if (!acc) add('error', 'amsNotSupported', { printer: p.name });
+    else {
+      if (m && acc.id === 'AMS_2_PRO') {
+        if (m.ams === 'forbidden') add('error', 'amsForbidden', { material: m.name, alt: 'h2s' });
+        else if (m.ams === 'dryFirst') add('warning', 'amsDryFirst', { material: m.name });
+        else if (m.ams === 'partial') add('info', 'amsPartialDry', { material: m.name, temp: acc.maxDryingTempC });
+        else if (m.ams === 'unlisted') add('warning', 'amsUnlisted', { material: m.name });
+      }
+      if (m && acc.id === 'AMS_LITE') {
+        if (m.amsLite === 'forbidden') add('error', 'amsLiteForbidden', { material: m.name });
+        else if (m.amsLite === 'notRecommended') add('warning', 'amsLiteNotRecommended', { material: m.name });
+        if (m.hygroscopic) add('info', 'amsLiteNoDrying', { material: m.name });
+      }
+      const sw = Number(input.spoolWidthMm);
+      const sd = Number(input.spoolDiameterMm);
+      if (sw && (sw < acc.spoolWidthMm[0] || sw > acc.spoolWidthMm[1])) add('error', 'spoolWidth', { value: sw, min: acc.spoolWidthMm[0], max: acc.spoolWidthMm[1], acc: acc.name });
+      const dr = acc.spoolDiameterMm || acc.spoolInnerDiameterMm;
+      if (sd && dr && (sd < dr[0] || sd > dr[1])) add('error', acc.spoolInnerDiameterMm ? 'spoolInnerDiameter' : 'spoolDiameter', { value: sd, min: dr[0], max: dr[1], acc: acc.name });
     }
-    const sw = Number(input.spoolWidthMm);
-    const sd = Number(input.spoolDiameterMm);
-    if (sw && (sw < AMS_2_PRO.spoolWidthMm[0] || sw > AMS_2_PRO.spoolWidthMm[1])) add('error', 'spoolWidth', { value: sw, min: AMS_2_PRO.spoolWidthMm[0], max: AMS_2_PRO.spoolWidthMm[1] });
-    if (sd && (sd < AMS_2_PRO.spoolDiameterMm[0] || sd > AMS_2_PRO.spoolDiameterMm[1])) add('error', 'spoolDiameter', { value: sd, min: AMS_2_PRO.spoolDiameterMm[0], max: AMS_2_PRO.spoolDiameterMm[1] });
   }
 
   if (m) {
@@ -157,7 +169,8 @@ export function validateSetup(input) {
 /** Zoznam položiek kontroly pred tlačou (pre-flight). */
 export function preflightChecklist({ printerId, useAms }) {
   const items = [...(PREFLIGHT[printerId] || [])];
-  if (useAms && accessoryCompatible(printerId)) items.push(...PREFLIGHT.AMS);
+  const acc = getAccessory(printerId);
+  if (useAms && acc) items.push(...(acc.id === 'AMS_LITE' ? PREFLIGHT.AMS_LITE : PREFLIGHT.AMS));
   return items;
 }
 
@@ -201,21 +214,30 @@ export function dbCompatibility(m, setup, { useAms = setup.useAms } = {}) {
  * Odporúčané nastavenia kalibračných testov pre tlačiareň a materiál.
  * Teplotná veža: rozsah materiálu orezaný na limit tlačiarne, krok 5 °C.
  */
-export function calibrationPlan(printerId, materialId) {
+/** Systémový profil Bambu Studio pre materiál, tlačiareň a trysku (alebo null). */
+export function studioProfile(materialId, printerId, nozzle = 0.4) {
+  return STUDIO_PROFILES[materialId]?.[printerId]?.[nozzleKey(nozzle)] || null;
+}
+export const nozzleKey = (n) => Number(n || 0.4).toFixed(1);
+
+export function calibrationPlan(printerId, materialId, nozzle = 0.4) {
   const p = PRINTERS[printerId];
   const m = getMaterial(materialId);
   if (!p || !m) return null;
   const r = getCalibrationRanges(materialId);
-  const profile = STUDIO_PROFILES[materialId]?.[printerId] || null;
+  const profile = studioProfile(materialId, printerId, nozzle);
+  // Orientačné rozsahy platia pre trysku 0,4 mm; pri iných tryskách sa prietok škáluje (0,2 mm výrazne menej).
+  const mvsScale = { '0.2': 0.35, '0.4': 1, '0.6': 1.15, '0.8': 1.25 }[nozzleKey(nozzle)] || 1;
   const tHi = Math.min(m.nozzle[1], p.maxNozzleTempC);
   const tLo = Math.min(m.nozzle[0], tHi);
-  const mvsTest = r ? [r.mvs.test[0], Math.min(r.mvs.test[1], p.maxFlowMm3S)] : [5, Math.min(25, p.maxFlowMm3S)];
+  const sc = (v) => Math.round(v * mvsScale * 2) / 2;
+  const mvsTest = r ? [sc(r.mvs.test[0]), Math.min(sc(r.mvs.test[1]), p.maxFlowMm3S)] : [sc(5), Math.min(sc(25), p.maxFlowMm3S)];
   return {
-    printerId, materialId,
+    printerId, materialId, nozzle: Number(nozzleKey(nozzle)), nozzleNote: nozzleKey(nozzle) !== '0.4',
     temperature: { start: tHi, end: tLo, step: 5 },
-    flowRate: { base: profile ? Number(profile.filament_flow_ratio[0]) : 0.98, lineWidth: 0.4 },
+    flowRate: { base: profile ? Number(profile.filament_flow_ratio[0]) : 0.98, lineWidth: Number(nozzleKey(nozzle)) },
     pa: r ? { start: r.pa.test[0], end: r.pa.test[1], step: 0.002, typical: r.pa.typical } : { start: 0, end: 0.1, step: 0.002, typical: null },
-    mvs: { start: mvsTest[0], end: mvsTest[1], step: 0.5, typical: r?.mvs.typical || null, printerMax: p.maxFlowMm3S },
+    mvs: { start: mvsTest[0], end: mvsTest[1], step: 0.5, typical: r ? r.mvs.typical.map(sc) : null, printerMax: p.maxFlowMm3S },
     retraction: { start: 0, end: 2, step: 0.1 },
     profile,
   };
@@ -250,12 +272,13 @@ const fmt = (v, d = 3) => String(round(Number(v), d));
  * Dedí zo systémového profilu „Generic … @BBL <tlačiareň>“ a prepisuje len kalibrované hodnoty.
  * Pressure Advance si tlačiarne Bambu Lab ukladajú v tlačiarni (Flow Dynamics) – v presete je v poznámke.
  */
-export function buildStudioPreset({ printerId, materialId, name, vendor = 'Generic', results = {}, bedTemp, appVersion = '1.1.0' }) {
-  const profile = STUDIO_PROFILES[materialId]?.[printerId];
+export function buildStudioPreset({ printerId, materialId, nozzle = 0.4, name, vendor = 'Generic', results = {}, bedTemp, appVersion = '1.3.0' }) {
+  const profile = studioProfile(materialId, printerId, nozzle);
   if (!profile) return null;
   const len = (k) => (Array.isArray(profile[k]) ? profile[k].length : 1);
   const arr = (k, v) => Array(len(k)).fill(String(v));
-  const presetName = `${name || `${vendor} ${getMaterial(materialId)?.name || materialId}`} @BBL ${printerId}`.replace(/\s+/g, ' ').trim();
+  const nz = nozzleKey(nozzle);
+  const presetName = `${name || `${vendor} ${getMaterial(materialId)?.name || materialId}`} @BBL ${printerId}${nz === '0.4' ? '' : ` ${nz} nozzle`}`.replace(/\s+/g, ' ').trim();
   const preset = {
     type: 'filament',
     name: presetName,
@@ -278,7 +301,7 @@ export function buildStudioPreset({ printerId, materialId, name, vendor = 'Gener
       preset[`${k}_initial_layer`] = [String(Math.round(bedTemp))];
     }
   }
-  const notes = [`3D Print Gen Wizard v${appVersion} – kalibrácia ${new Date().toISOString().slice(0, 10)}`];
+  const notes = [`3D Print Gen Wizard v${appVersion} – kalibrácia ${new Date().toISOString().slice(0, 10)}, tryska ${nz} mm`];
   if (results.pa != null) notes.push(`Pressure Advance (K) = ${fmt(results.pa, 4)} – ulož v Bambu Studio: Flow Dynamics → Manage results`);
   preset.filament_notes = notes.join('\n'); // coString v Bambu Studio
   return preset;

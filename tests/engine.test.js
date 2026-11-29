@@ -52,7 +52,11 @@ test('AMS 2 Pro spool size limits', () => {
 });
 
 test('A1: AMS 2 Pro not supported, high-temp and abrasive warnings', () => {
-  assert.ok(codes(validateSetup({ printerId: 'A1', materialId: 'PLA', useAms: true })).includes('amsNotSupported'));
+  assert.ok(!codes(validateSetup({ printerId: 'A1', materialId: 'PLA', useAms: true })).includes('amsNotSupported'));
+  assert.ok(codes(validateSetup({ printerId: 'A1', materialId: 'TPU', useAms: true })).includes('amsLiteForbidden'));
+  assert.ok(codes(validateSetup({ printerId: 'A1', materialId: 'PETG_CF', useAms: true })).includes('amsLiteNotRecommended'));
+  assert.ok(!codes(validateSetup({ printerId: 'A1', materialId: 'PLA_CF', useAms: true })).includes('amsLiteNotRecommended'));
+  assert.ok(codes(validateSetup({ printerId: 'A1', materialId: 'PLA', useAms: true, spoolDiameterMm: 60 })).includes('spoolInnerDiameter'));
   assert.ok(codes(validateSetup({ printerId: 'A1', materialId: 'ABS' })).includes('a1NotRecommended'));
   assert.ok(codes(validateSetup({ printerId: 'A1', materialId: 'PLA_CF' })).includes('abrasiveStainless'));
   const pps = validateSetup({ printerId: 'A1', materialId: 'PPS' });
