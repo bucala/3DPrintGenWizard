@@ -7,6 +7,27 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+### Dokumentácia
+- README: nové snímky obrazovky vo vzhľade Fluent 2 (vrátane AMS HT, príkazovej palety, tmavého režimu a sušenia), odznaky bezpečnosti a prístupnosti, nové funkcie a aktualizovaná štruktúra projektu.
+
+## [1.7.0] - 2026-11-29
+
+### Bezpečnosť
+- Bezpečnostný audit – výsledky a opravy v [`docs/SECURITY.md`](docs/SECURITY.md):
+  - oprava **uloženého XSS medzi členmi tímu** (farba a ID cievky zo zdieľaných dát sa vkladali do HTML bez ošetrenia),
+  - prísna **Content-Security-Policy**, HSTS, `X-Frame-Options: DENY`, Permissions-Policy, COOP/CORP pre stránku aj API,
+  - ochrana pred **CSRF** (rovnaký pôvod + JSON) pre účty aj synchronizáciu,
+  - limit pokusov o prihlásenie a registráciu **z jednej IP**, limit pri zmene hesla a zmazaní účtu,
+  - správcov tímu môže meniť len vlastník, session cookie `__Host-sess`, import zálohy len známych kľúčov.
+- Nové testy `tests/security.test.js` a prehliadačový test útoku bez obídenia CSP.
+
+### Zmenené – moderné UI a UX (Fluent 2 / Microsoft 365 UI Kit)
+- Nový vzhľad podľa **Fluent 2**: neutrálne plochy, karty s jemným tieňom, zaoblenie 4–12 px, typografia Segoe UI Variable (záloha Roboto Flex), značková zelená `#107C41`, akrylová horná lišta, navigačný rail s indikátorom, Fluent tlačidlá, vstupy, prepínače, slider, záložky, odznaky a správy (MessageBar).
+- Svetlá aj tmavá téma podľa Fluent 2, výrazný fokus pre klávesnicu, podpora `forced-colors` a obmedzeného pohybu.
+- **Príkazová paleta** (Ctrl/⌘ + K alebo „/“, tlačidlo Hľadať v hlavičke): rýchly prechod na stránky, materiály, problémy pri tlači a pojmy zo slovníka, prepnutie tlačiarne, AMS, AMS HT, témy a jazyka.
+- Pravidlá dizajnového systému pre ľudí aj AI agentov: [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md), `CLAUDE.md`.
+- Prístupnosť overená (axe-core, WCAG 2.1 AA) na všetkých stránkach vo svetlej aj tmavej téme.
+
 ## [1.6.1] - 2026-11-29
 
 ### Zmenené
@@ -141,7 +162,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.4.0...v1.5.0

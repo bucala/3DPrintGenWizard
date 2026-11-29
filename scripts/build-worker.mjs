@@ -29,11 +29,11 @@ files.forEach((f, i) => {
 });
 
 const worker = `import { handleApi } from '../src/api.js';
+import { SECURITY_HEADERS as SECURITY } from '../src/security.js';
 ${imports}
 const FILES = {
 ${entries}};
 
-const SECURITY = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN' };
 // sw.js: kontrola novej verzie max. raz za deň; assety a dáta dlhodobo (aplikáciu aj tak servíruje service worker z cache).
 const cacheFor = (p) => p === '/sw.js' ? 'public, max-age=86400'
   : p.startsWith('/assets/') ? 'public, max-age=2592000'
@@ -44,7 +44,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) return handleApi(request, env);
-    let path = decodeURIComponent(url.pathname);
+    let path;
+    try { path = decodeURIComponent(url.pathname); } catch { return new Response('Bad request', { status: 400, headers: SECURITY }); }
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { ...SECURITY, Allow: 'GET, HEAD' } });
     if (path.endsWith('/')) path += 'index.html';
     const file = FILES[path] || (!path.includes('.') ? FILES['/index.html'] : null);
     if (!file) return new Response('Not found', { status: 404, headers: SECURITY });

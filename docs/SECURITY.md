@@ -1,0 +1,34 @@
+# Bezpečnosť
+
+Bezpečnostný audit (verzia 1.7.0, 29. 11. 2026) – rozsah: Worker a API (`src/`), účty a tímová synchronizácia (D1), E2E synchronizácia (KV), klient (`js/`), hlavičky a závislosti.
+
+## Nálezy a opravy
+
+| # | Závažnosť | Nález | Oprava |
+|:--|:--|:--|:--|
+| 1 | **Vysoká** | **Uložený XSS medzi členmi tímu:** farba a ID cievky zo zdieľaných dát (alebo z importovanej zálohy) sa vkladali do HTML atribútov bez ošetrenia (`style="--swatch:…"`, `data-id="…"`, `<option value="…">`). Člen tímu mohol spustiť kód v prehliadači ostatných. | Všetky ID cez `esc()`, farby cez `safeColor()` (len `#hex`), URL cez `safeHttps()`, fotky z databázy s `encodeURIComponent`. Test útoku v prehliadači (škodlivá cievka) – kód sa nespustí. |
+| 2 | Stredná | Chýbala **Content-Security-Policy** (obrana do hĺbky proti XSS) a ďalšie hlavičky. | Prísna CSP (`script-src 'self'`, bez inline skriptov, `frame-ancestors 'none'`, obrázky len z vlastnej domény a `files.openprinttag.org`), HSTS, `X-Frame-Options: DENY`, Permissions-Policy, COOP/CORP – pre statické súbory aj API (`src/security.js`). Inline `onerror` nahradený delegovaným listenerom. |
+| 3 | Stredná | **CSRF:** zapisujúce požiadavky bez hlavičky `Origin` prešli a telo sa čítalo bez kontroly typu (formulár s `text/plain` mohol poslať JSON). | Zápisy musia mať rovnaký pôvod (`Origin` alebo `Sec-Fetch-Site: same-origin`) a `Content-Type: application/json`; platí aj pre KV synchronizáciu. |
+| 4 | Stredná | **Skúšanie hesiel naprieč účtami** – limit pokusov bol len na e-mail, registrácia bez limitu. | Limit z jednej IP (30 neúspešných prihlásení / h, 10 registrácií / h), limit aj pri zmene hesla a zmazaní účtu. |
+| 5 | Nízka | Správca tímu mohol odobrať alebo degradovať iného správcu. | Meniť správcov môže len vlastník tímu. |
+| 6 | Nízka | Session cookie bez prefixu `__Host-`. | Na HTTPS `__Host-sess` (Secure, Path=/, bez Domain); starší názov sa ešte prečíta kvôli prechodu. |
+| 7 | Nízka | Import zálohy zapisoval ľubovoľné kľúče do úložiska. | Len známe kľúče a veľkosť ≤ 2 MB. |
+| 8 | Nízka | Neplatné `%` v URL vyvolalo chybu 500; statické cesty prijímali aj iné metódy než GET/HEAD. | 400 pre neplatnú cestu, 405 pre iné metódy. |
+
+## Čo bolo v poriadku
+- Heslo neopúšťa prehliadač (PBKDF2-SHA256, 210 000 iterácií); server ukladá len overovač so soľou, porovnanie v konštantnom čase.
+- Relačný token je v HttpOnly cookie, v databáze len jeho SHA-256; zmena hesla odhlási ostatné relácie.
+- Všetky SQL dotazy sú parametrizované; prístup k dátam je viazaný na priestor z relácie, nie na údaje od klienta.
+- Pozvánky majú 50 bitov náhodnosti; KV synchronizácia je end-to-end šifrovaná (AES-GCM), server nevidí kód ani obsah.
+- `npm audit`: 0 zraniteľností.
+
+## Známe obmedzenia
+- Registrácia prezradí, či e-mail už existuje (bežný kompromis kvôli použiteľnosti; zmiernené limitom registrácií z IP).
+- Limity sú v D1 (nie Cloudflare Rate Limiting) – stačia proti skúšaniu hesiel, nie proti distribuovanému útoku. Pre vyššiu ochranu zapni v Cloudflare *WAF → Rate limiting rules* pre `/api/auth/*`.
+
+## Testy
+- `tests/security.test.js` – CSP a hlavičky, CSRF (cudzí pôvod, `Sec-Fetch-Site`, `text/plain`), cookie `__Host-`, limity z IP, práva správcov.
+- Prehliadačový test bez obídenia CSP: žiadne porušenia CSP pri bežnom používaní, škodlivá cievka nespustí kód.
+
+## Nahlásenie zraniteľnosti
+Otvor súkromné bezpečnostné hlásenie v repozitári (GitHub → Security → Report a vulnerability).

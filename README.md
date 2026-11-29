@@ -1,20 +1,22 @@
 <div align="center">
 
-<img src="assets/printers/h2s-ams.png" alt="Bambu Lab H2S AMS Combo" height="150">&nbsp;&nbsp;&nbsp;<img src="assets/printers/a1.png" alt="Bambu Lab A1" height="150">
+<img src="assets/printers/h2s-ams.png" alt="Bambu Lab H2S AMS Combo" height="150">&nbsp;<img src="assets/printers/ams-ht.png" alt="Bambu Lab AMS HT" height="80">&nbsp;&nbsp;&nbsp;<img src="assets/printers/a1.png" alt="Bambu Lab A1" height="150">
 
 # 3D Print Gen Wizard
 
 **Interaktívny sprievodca 3D tlačou pre Bambu Lab H2S, A1, AMS 2 Pro a AMS HT**<br>
-validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 16 500+ filamentov · údržba · slovník
+validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 16 500+ filamentov · údržba · slovník · tímy · Fluent 2 UI
 
 [![Live demo](https://img.shields.io/badge/▶_Spustiť_online-3dprintgenwizard.workers.dev-00AE42?style=for-the-badge&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 
-[![Verzia](https://img.shields.io/badge/verzia-1.6.1-006d32?style=flat-square)](CHANGELOG.md)
+[![Verzia](https://img.shields.io/badge/verzia-1.7.0-107C41?style=flat-square)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-E05735?style=flat-square)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosting-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
-[![Material Design 3](https://img.shields.io/badge/UI-Material%20Design%203-757575?style=flat-square&logo=materialdesign&logoColor=white)](https://m3.material.io)
+[![Fluent 2](https://img.shields.io/badge/UI-Fluent%202%20%2F%20Microsoft%20365-107C41?style=flat-square)](docs/DESIGN_SYSTEM.md)
 [![Bez závislostí](https://img.shields.io/badge/runtime-0%20závislostí-success?style=flat-square)](#-architektúra)
 [![Jazyk](https://img.shields.io/badge/jazyk-SK%20%7C%20EN-blue?style=flat-square)](#)
+[![Bezpečnosť](https://img.shields.io/badge/bezpečnosť-CSP%20·%20CSRF%20·%20audit-107C41?style=flat-square)](docs/SECURITY.md)
+[![WCAG 2.1 AA](https://img.shields.io/badge/prístupnosť-WCAG%202.1%20AA-107C41?style=flat-square)](docs/DESIGN_SYSTEM.md)
 [![Licencia](https://img.shields.io/badge/licencia-MIT-lightgrey?style=flat-square)](LICENSE)
 
 [**Spustiť aplikáciu**](https://3dprintgenwizard.marcel-bucala.workers.dev) · [Funkcie](#-funkcie) · [Snímky](#-snímky-obrazovky) · [Vývoj](#-vývoj) · [Nasadenie](#-nasadenie-na-cloudflare) · [Changelog](CHANGELOG.md)
@@ -30,24 +32,26 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 | 🔐 | **Prihlásenie a tímy** | E-mail + heslo, režim **Súkromný** (vlastné dáta) alebo **Pracovný** (tím zdieľa profily, cievky a údržbu; nastavenia má každý vlastné oproti tímovým predvoleným). Pozvánky kódom, role, synchronizácia medzi zariadeniami. |
 | 🖨️ | **Zariadenia** | Zostava = tlačiareň (**H2S** alebo **A1**) + vybavenie (**AMS 2 Pro** a voliteľne **AMS HT** pre H2S, **AMS lite** pre A1). Kompletné špecifikácie všetkých zariadení, rýchle prepínanie zostavy z hlavičky. |
 | ✅ | **Živá validácia** | Používa tvoje **kalibrované profily** (max. objemová rýchlosť, teplota). |
-| ✅ | **Limity a pravidlá** | Slidery pre teploty, výšku vrstvy, šírku čiary a rýchlosť. Kontroluje limity tlačiarne, objemový prietok (s meračom), tlačový objem, trysky a pravidlá **AMS 2 Pro** (zakázané TPU ≤ 95A, TPE, PET-CF a CF/GF; PVA/BVOH len suché; rozmery cievok). |
+| ✅ | **Limity a pravidlá** | Slidery pre teploty, výšku vrstvy, šírku čiary a rýchlosť. Kontroluje limity tlačiarne, objemový prietok (s meračom), tlačový objem, trysky a pravidlá **AMS 2 Pro** (zakázané TPU ≤ 95A, TPE, PET-CF a CF/GF; PVA/BVOH len suché; rozmery cievok) aj **AMS HT** (plné sušenie do 85 °C pre PA, PC, ABS…, bypass výstup pre TPU a CF/GF). |
 | 📖 | **Obrázkové návody** | Krokový sprievodca **H2S** (19 krokov, s AMS 2 Pro 26) a **A1** (19 krokov) s ilustráciami, náhľadmi, uloženým postupom a ovládaním šípkami. |
 | 🧵 | **Databáza filamentov** | Zabudovaná celá databáza [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-database): **144 značiek, 16 539 materiálov**. Vyhľadávanie, filtre a kompatibilita s vybranou tlačiarňou; tlačidlo „Použiť vo validácii“ prenesie teploty výrobcu. |
 | 🎯 | **Kalibrácia → Bambu Studio** | 5-krokový postup pre filament (teplota, prietok, Pressure Advance, max. objemová rýchlosť, retrakcia) s odporúčanými rozsahmi testov. Kalibrácia podľa **trysky 0,2–0,8 mm**, hotový **projekt .3mf** na presnú kalibráciu prietoku a **export presetu filamentu (.json)** – oba **overené v skutočnom Bambu Studio 2.9.2** (126/126 kombinácií). |
-| 🧰 | **Nástroje** | Kalkulačka ceny tlače, sušenie podľa oficiálnej tabuľky Bambu Lab, **sklad cievok s NFC (OpenPrintTag)**, záloha a **šifrovaná synchronizácia** medzi zariadeniami. |
+| 🧰 | **Nástroje** | Kalkulačka ceny tlače, sušenie podľa oficiálnej tabuľky Bambu Lab (AMS 2 Pro, AMS HT, rúra, podložka), **sklad cievok s NFC (OpenPrintTag)**, záloha a **šifrovaná synchronizácia** medzi zariadeniami. |
 | 📲 | **Offline aplikácia** | Inštalácia na plochu telefónu (PWA), funguje aj bez internetu. |
 | 🩺 | **Problémy** | 18 chýb tlače (stringing, warping, vrchná plocha, ghosting…) s ilustráciou „problém / správne“, príčinami a presnými parametrami Bambu Studio na opravu, prepojené na kalibračné testy. |
 | 🖥️ | **Bambu Studio** | Priame odkazy na oficiálnu wiki (kalibrácie, nastavenia, riešenie problémov), pracovný postup a Bambu Handy. |
-| 📚 | **Slovník** | 65 vlastných pojmov v 7 kategóriách, slovensky aj anglicky, s vyhľadávaním. |
+| 📚 | **Slovník** | 69 vlastných pojmov v 7 kategóriách, slovensky aj anglicky, s vyhľadávaním. |
 | 🛠️ | **Údržba** | Plány pre **H2S**, **AMS 2 Pro**, **AMS HT**, **A1** a **AMS lite** podľa oficiálnej wiki; počítadlo cievok a hodín, stav „na rade / čoskoro / v poriadku“. |
-| 🌗 | **Material Design 3** | Navigačný rail na počítači a spodná lišta na mobile, svetlý aj tmavý režim, SK/EN jedným klikom. |
+| 🔍 | **Príkazová paleta** | **Ctrl/⌘ + K** alebo „/“ – rýchly prechod na stránky, materiály, problémy a pojmy, prepnutie tlačiarne, AMS, AMS HT, témy a jazyka. |
+| 🛡️ | **Bezpečnosť** | Prísna CSP, ochrana pred CSRF, limity pokusov o prihlásenie (e-mail aj IP), HttpOnly `__Host-` cookie, ošetrenie údajov zdieľaných v tíme. Audit a testy: [`docs/SECURITY.md`](docs/SECURITY.md). |
+| 🌗 | **Fluent 2 (Microsoft 365)** | Moderné UI podľa Microsoft 365 UI Kit: navigačný rail / spodná lišta, svetlý aj tmavý režim, SK/EN jedným klikom, **príkazová paleta Ctrl/⌘ + K**. Pravidlá v [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md). |
 
 ## 📸 Snímky obrazovky
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.webp" alt="Zariadenia"><br><sub><b>Zariadenia</b> – tlačiareň + AMS 2 Pro a kompletné špecifikácie</sub></td>
-    <td width="50%"><img src="docs/screenshots/wizard.webp" alt="Validácia"><br><sub><b>Živá validácia</b> – slidery, merač prietoku, checklist</sub></td>
+    <td width="50%"><img src="docs/screenshots/home.webp" alt="Zariadenia"><br><sub><b>Zariadenia</b> – H2S + AMS 2 Pro + AMS HT a kompletné špecifikácie</sub></td>
+    <td width="50%"><img src="docs/screenshots/wizard.webp" alt="Validácia"><br><sub><b>Živá validácia</b> – slidery, merač prietoku, rady pre AMS HT</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/guides.webp" alt="Návod"><br><sub><b>Obrázkový návod</b> – kroky s ilustráciami a postupom</sub></td>
@@ -67,7 +71,15 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
   </tr>
   <tr>
     <td><img src="docs/screenshots/calibration.webp" alt="Kalibrácia"><br><sub><b>Kalibrácia</b> – postup, výsledky a export presetu pre Bambu Studio</sub></td>
-    <td><img src="docs/screenshots/maintenance.webp" alt="Údržba"><br><sub><b>Údržba</b> – H2S, AMS 2 Pro a A1 zvlášť</sub></td>
+    <td><img src="docs/screenshots/maintenance.webp" alt="Údržba"><br><sub><b>Údržba</b> – H2S, AMS 2 Pro, AMS HT, A1 a AMS lite zvlášť</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/command-palette.webp" alt="Príkazová paleta"><br><sub><b>Príkazová paleta</b> – Ctrl/⌘ + K: stránky, materiály, problémy, pojmy</sub></td>
+    <td><img src="docs/screenshots/dark.webp" alt="Tmavý režim"><br><sub><b>Tmavý režim</b> – Fluent 2 dark</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/drying.webp" alt="Sušenie"><br><sub><b>Sušenie</b> – oficiálna tabuľka, zvýraznené AMS HT</sub></td>
+    <td></td>
   </tr>
 </table>
 
@@ -75,6 +87,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 <summary><b>📱 Mobilná verzia (tmavý režim)</b></summary>
 <br>
 <p align="center">
+  <img src="docs/screenshots/mobile-login.webp" alt="Mobil – prihlásenie" width="240">
   <img src="docs/screenshots/mobile-home.webp" alt="Mobil – domov" width="240">
   <img src="docs/screenshots/mobile-calibration.webp" alt="Mobil – kalibrácia" width="240">
   <img src="docs/screenshots/mobile-maintenance.webp" alt="Mobil – údržba" width="240">
@@ -133,26 +146,36 @@ flowchart LR
 ```text
 3DPrintGenWizard/
 ├── index.html                 # shell aplikácie (top app bar, navigácia)
-├── css/styles.css             # Material Design 3 tokeny, svetlý/tmavý režim
+├── css/index.css              # vstup štýlov (styles.css + fluent.css)
+├── css/styles.css             # rozloženie a štruktúra komponentov
+├── css/fluent.css             # Fluent 2 tokeny, svetlá/tmavá téma, vzhľad komponentov
 ├── js/
 │   ├── app.js                 # router a všetky obrazovky
-│   ├── kb.js                  # znalostná báza: tlačiarne, AMS 2 Pro, materiály, kalibrácie
+│   ├── kb.js                  # znalostná báza: tlačiarne, AMS 2 Pro, AMS HT, AMS lite, materiály, kalibrácie
 │   ├── engine.js              # validácia, kalibračný postup, export presetu, STL
 │   ├── guides.js              # obrázkové návody H2S (± AMS 2 Pro) a A1
 │   ├── devices.js             # kompletné špecifikácie H2S, A1, AMS 2 Pro, AMS HT, AMS lite
-│   ├── maintenance.js         # údržba podľa Bambu Wiki (3 zariadenia)
+│   ├── maintenance.js         # údržba podľa Bambu Wiki (5 zariadení)
 │   ├── troubleshoot.js        # chyby tlače, ilustrácie a opravy v Bambu Studio
 │   ├── studio.js              # odkazy a menu Bambu Studio
 │   ├── studio-profiles.js     # systémové profily Generic @BBL (základ exportu presetu)
 │   ├── glossary.js            # slovník 3D tlače
+│   ├── account.js             # účty, kľúč z hesla, synchronizácia tímu
+│   ├── drying.js, tools.js    # sušenie, kalkulačka, šifrovaná synchronizácia
+│   ├── nfc.js                 # čítanie NFC štítkov OpenPrintTag
 │   ├── i18n.js, i18n-ui.js    # preklady SK (primárne) / EN (fallback)
 │   └── version.js             # verzia aplikácie
+├── src/                       # Worker: api.js, accounts.js (D1), security.js (CSP, CSRF)
+├── migrations/                # schéma Cloudflare D1
 ├── data/openprinttag.json     # zdestilovaná databáza OpenPrintTag (MIT)
 ├── assets/printers/           # PNG tlačiarní s priehľadným pozadím
 ├── assets/guides/             # ilustrácie krokov (WebP)
 ├── scripts/                   # build, release, destilácia DB, výrez PNG
-├── tests/                     # node:test – validácia, obsah, verzia
+├── tests/                     # node:test – validácia, účty, bezpečnosť, obsah, verzia
 ├── docs/knowledge-base.md     # zdrojová znalostná báza (system prompt)
+├── docs/DESIGN_SYSTEM.md      # pravidlá dizajnu (Fluent 2 / Microsoft 365)
+├── docs/SECURITY.md           # bezpečnostný audit a opatrenia
+├── CLAUDE.md                  # pokyny pre AI agentov
 ├── wrangler.jsonc             # Cloudflare Workers – static assets
 └── CHANGELOG.md
 ```
@@ -222,7 +245,7 @@ Aplikácia je navrhnutá tak, aby po prvom načítaní takmer nezaťažovala Clo
 
 ## 📝 Verzie a changelog
 
-Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.6.1** sa zobrazuje v pätičke aplikácie.
+Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.7.0** sa zobrazuje v pätičke aplikácie.
 
 ```bash
 # 1. zmeny zapisuj do sekcie [Unreleased] v CHANGELOG.md
@@ -268,6 +291,10 @@ Grafický import (*Súbor → Import → Import Configs…*) používa rovnaký 
 
 </details>
 
+## 🛡️ Bezpečnosť
+
+Prísna Content-Security-Policy, ochrana pred CSRF, limity pokusov o prihlásenie (e-mail aj IP), HttpOnly `__Host-` cookie a ošetrenie všetkých údajov zdieľaných v tíme. Výsledky auditu a testy: [`docs/SECURITY.md`](docs/SECURITY.md).
+
 ## 🔐 Synchronizácia a súkromie
 
 Synchronizácia nepotrebuje účet. Dáta sa v prehliadači zašifrujú (PBKDF2 + AES-256-GCM) kľúčom odvodeným zo synchronizačného kódu a na server (Cloudflare KV) sa uloží len šifrovaný blok pod SHA-256 kódu. Server nevidí kód ani obsah; neaktívne záznamy sa po roku zmažú.
@@ -294,9 +321,9 @@ python3 scripts/build_openprinttag.py /tmp/opt data/openprinttag.json
 
 **3D Print Gen Wizard** is an interactive assistant for Bambu Lab **H2S**, **A1** and **AMS 2 Pro** (Slovak UI with English fallback).
 It validates print settings live against printer limits and AMS 2 Pro rules, has step-by-step picture setup guides, the full OpenPrintTag filament database (16,539 materials) with per-printer compatibility, calibration calculators, a glossary, maintenance plans and wiki links.
-Built with plain ES modules and Material Design 3, no runtime dependencies, hosted on Cloudflare Workers.
+Built with plain ES modules and Fluent 2 design tokens, no runtime dependencies, hosted on Cloudflare Workers.
 Run `npm start` locally, `npm test` for tests and `npm run deploy` to deploy.
 
 </details>
 
-<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.6.1</a></sub></div>
+<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.7.0</a></sub></div>

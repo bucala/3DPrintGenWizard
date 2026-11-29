@@ -1,3 +1,5 @@
+import { SECURITY_HEADERS, csrfError } from './security.js';
+
 // Účty, režimy (súkromný / pracovný), relácie a synchronizácia dát. Binding: env.DB (Cloudflare D1).
 //
 // Heslo nikdy neopúšťa prehliadač: klient z neho odvodí authKey = PBKDF2-SHA256(heslo, e-mail, 210 000 iterácií)
@@ -12,8 +14,15 @@ const MAX_ITEM_BYTES = 64 * 1024;
 const MAX_ITEMS = 500;
 const MAX_SETTINGS_BYTES = 256 * 1024;
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// Obmedzenie z jednej IP adresy (proti skúšaniu hesiel naprieč účtami a hromadnej registrácii).
+const MAX_IP_FAILS = 30;
+const MAX_IP_REGISTRATIONS = 10;
+const IP_WINDOW_MS = 60 * 60 * 1000;
+// Na HTTPS cookie s prefixom __Host- (len táto doména, Secure, Path=/), lokálne bez prefixu.
+const cookieName = (secure) => (secure ? '__Host-sess' : 'sess');
 
 const now = () => Date.now();
+const clientIp = (req) => req.headers.get('CF-Connecting-IP') || 'local';
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)));
@@ -28,7 +37,7 @@ const cleanName = (n, max = 80) => String(n || '').replace(/[\u0000-\u001f]/g, '
 function json(obj, status = 200, headers = {}) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...headers },
   });
 }
 const err = (code, status) => json({ error: code }, status);
@@ -103,11 +112,11 @@ async function startSession(db, userId, spaceId, secure) {
   const t = now();
   await run(db, 'DELETE FROM sessions WHERE user_id = ? AND expires_at < ?', userId, t); // upratanie starých relácií
   await run(db, 'INSERT INTO sessions (token_hash, user_id, space_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', await sha256(enc.encode(token)), userId, spaceId, t, t + SESSION_DAYS * 86400000);
-  return cookie('sess', token, SESSION_DAYS * 86400, secure);
+  return cookie(cookieName(secure), token, SESSION_DAYS * 86400, secure);
 }
 
 async function getSession(req, db) {
-  const token = readCookie(req, 'sess');
+  const token = readCookie(req, '__Host-sess') || readCookie(req, 'sess');
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const s = await one(db, `SELECT s.token_hash, s.user_id, s.space_id, s.expires_at, u.email, u.name AS user_name, sp.type, sp.name AS space_name, sp.invite_code, sp.data_rev, m.role, m.settings_rev
     FROM sessions s JOIN users u ON u.id = s.user_id JOIN spaces sp ON sp.id = s.space_id
@@ -116,15 +125,17 @@ async function getSession(req, db) {
   return s;
 }
 
-async function tooManyFails(db, email) {
-  const r = await one(db, 'SELECT count, first_at FROM login_attempts WHERE k = ?', email);
-  return r && now() - r.first_at < FAIL_WINDOW_MS && r.count >= MAX_FAILS;
+async function overLimit(db, k, max, windowMs) {
+  const r = await one(db, 'SELECT count, first_at FROM login_attempts WHERE k = ?', k);
+  return Boolean(r && now() - r.first_at < windowMs && r.count >= max);
 }
-async function recordFail(db, email) {
-  const r = await one(db, 'SELECT count, first_at FROM login_attempts WHERE k = ?', email);
-  if (!r || now() - r.first_at >= FAIL_WINDOW_MS) await run(db, 'INSERT OR REPLACE INTO login_attempts (k, count, first_at) VALUES (?, 1, ?)', email, now());
-  else await run(db, 'UPDATE login_attempts SET count = count + 1 WHERE k = ?', email);
+async function bump(db, k, windowMs) {
+  const r = await one(db, 'SELECT count, first_at FROM login_attempts WHERE k = ?', k);
+  if (!r || now() - r.first_at >= windowMs) await run(db, 'INSERT OR REPLACE INTO login_attempts (k, count, first_at) VALUES (?, 1, ?)', k, now());
+  else await run(db, 'UPDATE login_attempts SET count = count + 1 WHERE k = ?', k);
 }
+const tooManyFails = (db, email, ip) => overLimit(db, email, MAX_FAILS, FAIL_WINDOW_MS).then((a) => a || overLimit(db, 'ip:' + ip, MAX_IP_FAILS, IP_WINDOW_MS));
+const recordFail = async (db, email, ip) => { await bump(db, email, FAIL_WINDOW_MS); await bump(db, 'ip:' + ip, IP_WINDOW_MS); };
 
 function meResponse(s, teams) {
   const admin = s.role === 'owner' || s.role === 'admin';
@@ -162,13 +173,13 @@ export async function handleAccounts(req, env) {
   const url = new URL(req.url);
   const path = url.pathname;
   const secure = url.protocol === 'https:';
-  if (req.method !== 'GET') {
-    const origin = req.headers.get('Origin');
-    if (origin && origin !== url.origin) return err('bad_origin', 403);
-  }
+  const ip = clientIp(req);
+  const csrf = csrfError(req, url);
+  if (csrf) return err(csrf, 403);
   try {
     // --- Registrácia ---
     if (path === '/api/auth/register' && req.method === 'POST') {
+      if (await overLimit(db, 'reg:' + ip, MAX_IP_REGISTRATIONS, IP_WINDOW_MS)) return err('too_many_attempts', 429);
       const b = await readJson(req, 8 * 1024);
       const email = cleanEmail(b.email);
       if (!validEmail(email)) return err('invalid_email', 400);
@@ -179,6 +190,7 @@ export async function handleAccounts(req, env) {
       const userId = uuid();
       const salt = randomHex(16);
       await run(db, 'INSERT INTO users (id, email, name, salt, verifier, created_at) VALUES (?, ?, ?, ?, ?, ?)', userId, email, cleanName(b.name), salt, await verifierFor(salt, b.authKey), now());
+      await bump(db, 'reg:' + ip, IP_WINDOW_MS);
       await personalSpace(db, userId);
       const r = await resolveSpace(db, userId, b);
       if (r.error) return r.error;
@@ -191,9 +203,9 @@ export async function handleAccounts(req, env) {
       const b = await readJson(req, 8 * 1024);
       const email = cleanEmail(b.email);
       if (!validEmail(email) || !validKey(b.authKey)) return err('invalid_credentials', 401);
-      if (await tooManyFails(db, email)) return err('too_many_attempts', 429);
+      if (await tooManyFails(db, email, ip)) return err('too_many_attempts', 429);
       const u = await one(db, 'SELECT id, salt, verifier FROM users WHERE email = ?', email);
-      if (!u || !timingSafeEqual(await verifierFor(u.salt, b.authKey), u.verifier)) { await recordFail(db, email); return err('invalid_credentials', 401); }
+      if (!u || !timingSafeEqual(await verifierFor(u.salt, b.authKey), u.verifier)) { await recordFail(db, email, ip); return err('invalid_credentials', 401); }
       await run(db, 'DELETE FROM login_attempts WHERE k = ?', email);
       const r = await resolveSpace(db, u.id, b);
       if (r.error) return r.error;
@@ -209,12 +221,13 @@ export async function handleAccounts(req, env) {
 
     if (path === '/api/auth/logout' && req.method === 'POST') {
       await run(db, 'DELETE FROM sessions WHERE token_hash = ?', s.token_hash);
-      return json({ ok: true }, 200, { 'Set-Cookie': cookie('sess', '', 0, secure) });
+      return json({ ok: true }, 200, { 'Set-Cookie': cookie(cookieName(secure), '', 0, secure) });
     }
     if (path === '/api/auth/password' && req.method === 'POST') {
       const b = await readJson(req, 4096);
       const u = await one(db, 'SELECT salt, verifier FROM users WHERE id = ?', s.user_id);
-      if (!validKey(b.oldKey) || !validKey(b.newKey) || !timingSafeEqual(await verifierFor(u.salt, b.oldKey), u.verifier)) return err('invalid_credentials', 401);
+      if (await tooManyFails(db, 'pw:' + s.user_id, ip)) return err('too_many_attempts', 429);
+      if (!validKey(b.oldKey) || !validKey(b.newKey) || !timingSafeEqual(await verifierFor(u.salt, b.oldKey), u.verifier)) { await recordFail(db, 'pw:' + s.user_id, ip); return err('invalid_credentials', 401); }
       const salt = randomHex(16);
       await db.batch([
         db.prepare('UPDATE users SET salt = ?, verifier = ? WHERE id = ?').bind(salt, await verifierFor(salt, b.newKey), s.user_id),
@@ -238,7 +251,8 @@ export async function handleAccounts(req, env) {
     if (path === '/api/auth/account' && req.method === 'DELETE') {
       const b = await readJson(req, 4096);
       const u = await one(db, 'SELECT salt, verifier FROM users WHERE id = ?', s.user_id);
-      if (!validKey(b.authKey) || !timingSafeEqual(await verifierFor(u.salt, b.authKey), u.verifier)) return err('invalid_credentials', 401);
+      if (await tooManyFails(db, 'pw:' + s.user_id, ip)) return err('too_many_attempts', 429);
+      if (!validKey(b.authKey) || !timingSafeEqual(await verifierFor(u.salt, b.authKey), u.verifier)) { await recordFail(db, 'pw:' + s.user_id, ip); return err('invalid_credentials', 401); }
       // Tímy, ktoré používateľ vlastní: odovzdať ďalšiemu členovi, prázdne zmazať.
       for (const t of await all(db, "SELECT id FROM spaces WHERE owner_id = ? AND type = 'team'", s.user_id)) {
         const next = await one(db, "SELECT user_id FROM members WHERE space_id = ? AND user_id <> ? ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, joined_at LIMIT 1", t.id, s.user_id);
@@ -248,7 +262,7 @@ export async function handleAccounts(req, env) {
       await run(db, "DELETE FROM spaces WHERE owner_id = ? AND type = 'personal'", s.user_id);
       await run(db, 'DELETE FROM settings WHERE user_id = ?', s.user_id);
       await run(db, 'DELETE FROM users WHERE id = ?', s.user_id);
-      return json({ ok: true }, 200, { 'Set-Cookie': cookie('sess', '', 0, secure) });
+      return json({ ok: true }, 200, { 'Set-Cookie': cookie(cookieName(secure), '', 0, secure) });
     }
 
     // --- Tím ---
@@ -264,7 +278,7 @@ export async function handleAccounts(req, env) {
           db.prepare('DELETE FROM settings WHERE space_id = ? AND user_id = ?').bind(s.space_id, s.user_id),
           db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(s.token_hash),
         ]);
-        return json({ ok: true }, 200, { 'Set-Cookie': cookie('sess', '', 0, secure) });
+        return json({ ok: true }, 200, { 'Set-Cookie': cookie(cookieName(secure), '', 0, secure) });
       }
       if (!admin) return err('forbidden', 403);
       if (path === '/api/team/invite' && req.method === 'POST') {
@@ -284,6 +298,7 @@ export async function handleAccounts(req, env) {
         const target = await one(db, 'SELECT role FROM members WHERE space_id = ? AND user_id = ?', s.space_id, m[1]);
         if (!target) return err('not_found', 404);
         if (target.role === 'owner') return err('cannot_change_owner', 400);
+        if (target.role === 'admin' && s.role !== 'owner') return err('forbidden', 403);
         if (req.method === 'DELETE') {
           await db.batch([
             db.prepare('DELETE FROM members WHERE space_id = ? AND user_id = ?').bind(s.space_id, m[1]),

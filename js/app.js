@@ -20,6 +20,9 @@ import { deriveAuthKey, api, PERSONAL_KEYS, PERSONAL_PREFIXES, SHARED_KEYS, isPe
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// Farby a URL z dát (tím, NFC, záloha, databáza) sa do HTML vkladajú len po overení formátu.
+const safeColor = (c, d = '#9aa') => (/^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? c : d);
+const safeHttps = (u) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : ''; } catch { return ''; } };
 const parseNum = (v) => (v === '' || v == null ? NaN : Number(String(v).replace(',', '.')));
 const icon = (name, cls = '') => `<span class="ms ${cls}" aria-hidden="true">${name}</span>`;
 const L = (o) => (o == null ? '' : typeof o === 'string' ? o : o[getLang()] ?? o.sk);
@@ -114,7 +117,10 @@ function backupData() {
 }
 function restoreBackup(obj) {
   if (!obj || obj.app !== '3DPrintGenWizard' || typeof obj.data !== 'object') throw new Error('format');
-  for (const [k, v] of Object.entries(obj.data)) if (typeof v === 'string') store.set(k, v);
+  for (const [k, v] of Object.entries(obj.data)) {
+    const known = BACKUP_KEYS.includes(k) || /^(calDraft|guide):[\w.:-]{1,80}$/.test(k);
+    if (known && typeof v === 'string' && v.length <= 2 * 1024 * 1024) store.set(k, v);
+  }
   state.printerId = PRINTERS[store.get('printer')] ? store.get('printer') : state.printerId;
   state.useAms = store.get('ams', '1') === '1';
   state.useHt = store.get('amsHt', '0') === '1';
@@ -687,9 +693,9 @@ function viewMaterials(root) {
   function draw() {
     list.innerHTML = filtered.slice(0, limit).map((m, i) => {
       const c = dbCompatibility(m, s);
-      const photo = m.photo ? `https://files.openprinttag.org/${m.brandSlug}/${m.slug}/${m.photo}` : '';
+      const photo = m.photo ? `https://files.openprinttag.org/${[m.brandSlug, m.slug, m.photo].map((x) => encodeURIComponent(x)).join('/')}` : '';
       return `<article class="mat-card" data-i="${i}">
-        <div class="mat-visual" style="--swatch:${m.color || '#9aa'}">${photo ? `<img src="${photo}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>
+        <div class="mat-visual" style="--swatch:${safeColor(m.color)}">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" data-hide-on-error>` : ''}</div>
         <div class="mat-info">
           <span class="label-medium muted">${esc(m.brand)}</span>
           <h3 class="title-small">${esc(m.name)}</h3>
@@ -726,7 +732,7 @@ function viewMaterials(root) {
       <div class="actions">
         ${c.kbId ? `<button class="btn filled small" data-use>${icon('fact_check')}${esc(t('useInWizard'))}</button><button class="btn tonal small" data-cal>${icon('tune')}${esc(t('calibrateThis'))}</button>${studioProfile(c.kbId, s.printerId, state.nozzle) ? `<button class="btn tonal small" data-preset>${icon('upload_file')}${esc(t('presetFromDb'))}</button>` : ''}` : ''}
         <button class="btn outlined small" data-stock>${icon('add_box')}${esc(t('addToStock'))}</button>
-        ${m.url ? `<a class="btn text small" href="${esc(m.url)}" target="_blank" rel="noopener">${icon('open_in_new')}${esc(t('productPage'))}</a>` : ''}
+        ${safeHttps(m.url) ? `<a class="btn text small" href="${esc(safeHttps(m.url))}" target="_blank" rel="noopener noreferrer">${icon('open_in_new')}${esc(t('productPage'))}</a>` : ''}
         <a class="btn text small" href="https://github.com/OpenPrintTag/openprinttag-database/blob/main/data/materials/${esc(m.brandSlug)}/${esc(m.slug)}.yaml" target="_blank" rel="noopener">${icon('code')}${esc(t('openSource'))}</a>
       </div>`;
     det.hidden = false;
@@ -891,7 +897,7 @@ function toolCost(el) {
   el.innerHTML = `<div class="split">
     <form class="card" id="costForm" autocomplete="off">
       <h2 class="title-medium">${icon('calculate')} ${esc(t('costTitle'))}</h2>
-      <label class="select-field"><select id="k_spool" data-k="spool"><option value="">${esc(t('costNoSpool'))}</option>${list.map((s) => `<option value="${s.id}" ${s.id === c.spool ? 'selected' : ''}>${esc(`${s.brand} ${s.name}`.trim())} (${s.remaining ?? '?'} g)</option>`).join('')}</select><span>${esc(t('costFromSpool'))}</span></label>
+      <label class="select-field"><select id="k_spool" data-k="spool"><option value="">${esc(t('costNoSpool'))}</option>${list.map((s) => `<option value="${esc(s.id)}" ${s.id === c.spool ? 'selected' : ''}>${esc(`${s.brand} ${s.name}`.trim())} (${s.remaining ?? '?'} g)</option>`).join('')}</select><span>${esc(t('costFromSpool'))}</span></label>
       <div class="triple two">${F('grams', t('costWeight'), c.grams)}${F('meters', t('costLength'), c.meters)}</div>
       <div class="triple two">${F('pricePerKg', t('costPrice'), c.pricePerKg)}${F('hours', t('costHours'), c.hours)}</div>
       <div class="triple two">${F('powerW', t('costPower'), c.powerW)}${F('kwhPrice', t('costKwh'), c.kwhPrice)}</div>
@@ -976,8 +982,8 @@ function toolSpools(el) {
     const kb = getMaterial(s.kbId || kbIdForSpool(s)) || null;
     const pct = s.weight ? Math.round(((s.remaining ?? s.weight) / s.weight) * 100) : null;
     const d = kb && dryingFor(kb.id);
-    return `<article class="spool-card" data-id="${s.id}">
-      <div class="spool-swatch" style="--swatch:${s.color || '#9aa'}">${icon(s.source === 'nfc' ? 'nfc' : 'album')}</div>
+    return `<article class="spool-card" data-id="${esc(s.id)}">
+      <div class="spool-swatch" style="--swatch:${safeColor(s.color)}">${icon(s.source === 'nfc' ? 'nfc' : 'album')}</div>
       <div class="spool-info">
         <span class="label-medium muted">${esc(s.brand || '—')}${s.location ? ` · ${esc(s.location)}` : ''}</span>
         <strong>${esc(s.name || kb?.name || s.type)}</strong>
@@ -985,10 +991,10 @@ function toolSpools(el) {
         ${pct != null ? `<div class="gauge ${pct < 15 ? 'warn' : 'good'}"><div class="gauge-bar" style="width:${pct}%"></div></div><div class="gauge-legend"><strong>${s.remaining ?? s.weight} g</strong><span>${s.weight} g</span></div>` : ''}
         ${d ? `<p class="note">${esc(t('spoolDryInfo', { info: dryText(d, setup().useAms ? setup().accessory : null, setup().useHt) }))}</p>` : ''}
         <div class="actions">
-          <label class="text-field mini"><input type="text" inputmode="decimal" placeholder=" " data-use="${s.id}"><span>${esc(t('spoolUse'))}</span></label>
-          <button class="btn text small" data-dried="${s.id}">${icon('local_fire_department')}${esc(t('spoolMarkDried'))}</button>
-          <button class="btn text small" data-empty="${s.id}">${icon('task_alt')}${esc(t('spoolEmptyIt'))}</button>
-          <button class="icon-btn" data-del="${s.id}" aria-label="${esc(t('spoolDelete'))}">${icon('delete')}</button>
+          <label class="text-field mini"><input type="text" inputmode="decimal" placeholder=" " data-use="${esc(s.id)}"><span>${esc(t('spoolUse'))}</span></label>
+          <button class="btn text small" data-dried="${esc(s.id)}">${icon('local_fire_department')}${esc(t('spoolMarkDried'))}</button>
+          <button class="btn text small" data-empty="${esc(s.id)}">${icon('task_alt')}${esc(t('spoolEmptyIt'))}</button>
+          <button class="icon-btn" data-del="${esc(s.id)}" aria-label="${esc(t('spoolDelete'))}">${icon('delete')}</button>
         </div>
       </div></article>`;
   }).join('')}</div>` : `<p class="muted">${esc(t('spoolsEmpty'))}</p>`}`;
@@ -1619,6 +1625,69 @@ function viewGlossary(root) {
   draw();
 }
 
+// ---------- Príkazová paleta (Ctrl/⌘ + K, „/“) ----------
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+function commandList() {
+  const en = getLang() === 'en';
+  const go = (hash) => { if (location.hash === hash) renderShell(); else location.hash = hash; };
+  const cmds = ROUTES.map((r) => ({ top: true, group: t('cmdPages'), icon: r.icon, label: t(r.label), run: () => go('#' + r.id) }));
+  const acc = getAccessory(state.printerId);
+  cmds.push(
+    { top: true, group: t('cmdActions'), icon: 'dark_mode', label: t('cmdTheme'), run: () => $('#theme').click() },
+    { top: true, group: t('cmdActions'), icon: 'translate', label: t('cmdLang'), run: () => $('#lang').click() },
+    ...Object.values(PRINTERS).filter((p) => p.id !== state.printerId).map((p) => ({ top: true, group: t('cmdActions'), icon: 'print', label: t('cmdSwitch', { name: p.name }), run: () => { setPrinter(p.id); renderShell(); snackbar(`${t('selected')}: Bambu Lab ${setupLabel()}`); } })),
+    { group: t('cmdActions'), icon: 'inventory', label: t('cmdToggle', { acc: acc.name }), run: () => { setAms(!state.useAms); renderShell(); snackbar(`Bambu Lab ${setupLabel()}`); } },
+    ...(htCompatible(state.printerId) ? [{ group: t('cmdActions'), icon: 'local_fire_department', label: t('cmdToggle', { acc: 'AMS HT' }), run: () => { setHt(!state.useHt); renderShell(); snackbar(`Bambu Lab ${setupLabel()}`); } }] : []),
+    { group: t('cmdActions'), icon: 'system_update', label: t('updateCheck'), run: () => checkForUpdate() },
+  );
+  for (const m of MATERIALS) cmds.push({ group: t('cmdMaterials'), icon: 'texture', label: m.name, hint: t('navWizard'), run: () => { setMaterial(m.id); state.wizard = null; go('#wizard'); } });
+  for (const p of PROBLEMS) cmds.push({ group: t('navTroubleshoot'), icon: 'healing', label: L(p.title), hint: L(p.symptom), run: () => { store.set('tsOpen', p.id); go('#troubleshoot'); } });
+  for (const g of GLOSSARY) cmds.push({ group: t('navGlossary'), icon: 'local_library', label: en ? g.en : g.sk, hint: en ? g.sk : g.en, run: () => { state.glossaryQuery = en ? g.en : g.sk; go('#glossary'); } });
+  return cmds;
+}
+let cmdItems = [];
+let cmdSel = 0;
+function openCommand() {
+  const dlg = $('#cmd');
+  if (dlg.open || !$('#auth').hidden) return;
+  toggleMenu(false);
+  dlg.setAttribute('aria-label', t('cmdSearch'));
+  dlg.innerHTML = `<div class="cmd-search">${icon('search')}<input id="cmdQ" type="text" role="combobox" aria-expanded="true" aria-controls="cmdList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${esc(t('cmdPlaceholder'))}" aria-label="${esc(t('cmdPlaceholder'))}"></div>
+    <ul id="cmdList" class="cmd-list" role="listbox" aria-label="${esc(t('cmdSearch'))}"></ul>
+    <div class="cmd-hint"><span><kbd>↑</kbd><kbd>↓</kbd>${esc(t('cmdNavigate'))}</span><span><kbd>Enter</kbd>${esc(t('cmdOpen'))}</span><span><kbd>Esc</kbd>${esc(t('cmdClose'))}</span></div>`;
+  const all = commandList();
+  const q = $('#cmdQ', dlg);
+  const list = $('#cmdList', dlg);
+  const norm = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const draw = () => {
+    const words = norm(q.value).split(/\s+/).filter(Boolean);
+    cmdItems = words.length ? all.filter((c) => { const h = norm(`${c.label} ${c.hint || ''} ${c.group}`); return words.every((w) => h.includes(w)); }).slice(0, 50) : all.filter((c) => c.top);
+    cmdSel = Math.min(cmdSel, Math.max(0, cmdItems.length - 1));
+    let last = '';
+    list.innerHTML = cmdItems.length ? cmdItems.map((c, i) => {
+      const head = c.group !== last ? `<li class="cmd-group" role="presentation">${esc(c.group)}</li>` : '';
+      last = c.group;
+      return `${head}<li id="cmd-${i}" class="cmd-item" role="option" data-i="${i}" aria-selected="${i === cmdSel}">${icon(c.icon)}<span>${esc(c.label)}</span>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</li>`;
+    }).join('') : `<li class="cmd-empty" role="presentation">${esc(t('cmdEmpty'))}</li>`;
+    if (cmdItems.length) q.setAttribute('aria-activedescendant', `cmd-${cmdSel}`); else q.removeAttribute('aria-activedescendant');
+    list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  };
+  const run = (i) => { const c = cmdItems[i]; if (!c) return; dlg.close(); c.run(); };
+  q.addEventListener('input', () => { cmdSel = 0; draw(); });
+  q.addEventListener('keydown', (e) => {
+    const n = Math.max(1, cmdItems.length);
+    if (e.key === 'ArrowDown') { e.preventDefault(); cmdSel = (cmdSel + 1) % n; draw(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); cmdSel = (cmdSel - 1 + n) % n; draw(); }
+    else if (e.key === 'Enter') { e.preventDefault(); run(cmdSel); }
+  });
+  list.addEventListener('click', (e) => { const li = e.target.closest('[data-i]'); if (li) run(Number(li.dataset.i)); });
+  dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+  cmdSel = 0;
+  draw();
+  dlg.showModal();
+  q.focus();
+}
+
 // ---------- Výber zostavy v hlavičke ----------
 function renderDeviceMenu() {
   const menu = $('#deviceMenu');
@@ -1667,6 +1736,10 @@ function renderShell() {
   $('#printerBtn').innerHTML = `<span class="avatar"><img src="${s.printerImg}" alt=""></span><span class="pill-text"><strong>${esc(state.printerId)}</strong>${s.extrasLabel ? `<small>+ ${esc(s.extrasLabel)}</small>` : ''}</span>${icon('expand_more')}`;
   $('#printerBtn').setAttribute('aria-label', t('deviceMenu'));
   $('#lang').textContent = getLang() === 'sk' ? 'EN' : 'SK';
+  $('#cmdLabel').textContent = t('cmdSearch');
+  $('#cmdKbd').textContent = isMac ? '⌘ K' : 'Ctrl K';
+  $('#cmdBtn').setAttribute('aria-label', `${t('cmdSearch')} (${isMac ? '⌘' : 'Ctrl'}+K)`);
+  $('#cmdIcon').setAttribute('aria-label', t('cmdSearch'));
   $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version"><a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${icon('new_releases')} v${VERSION} · Changelog</a> · <a href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a> · <button class="btn text small" id="updBtn" type="button">${icon('system_update')}${esc(t('updateCheck'))}</button></p>`;
   $('#updBtn').onclick = checkForUpdate;
   $('#nav').innerHTML = ROUTES.map((x) => `<a href="#${x.id}" class="nav-item ${x.id === r ? 'active' : ''}" ${x.id === r ? 'aria-current="page"' : ''}><span class="nav-ind">${icon(x.icon, x.id === r ? 'fill' : '')}</span><span class="nav-label">${esc(t(x.label))}</span></a>`).join('');
@@ -1682,6 +1755,7 @@ function applyTheme(th) {
   $('#theme').innerHTML = icon(th === 'dark' ? 'light_mode' : 'dark_mode');
 }
 
+document.addEventListener('error', (e) => { if (e.target?.matches?.('img[data-hide-on-error]')) e.target.remove(); }, true);
 document.addEventListener('DOMContentLoaded', async () => {
   setLang(globalStore.get('lang', 'sk'));
   applyTheme(globalStore.get('theme', ''));
@@ -1704,7 +1778,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   $('#printerBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(); });
   document.addEventListener('click', (e) => { if (!$('#deviceMenu').hidden && !e.target.closest('#deviceMenu')) toggleMenu(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMenu(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') toggleMenu(false);
+    const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '');
+    if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) { e.preventDefault(); openCommand(); }
+  });
+  $('#cmdBtn').onclick = openCommand;
+  $('#cmdIcon').onclick = openCommand;
   if (session || localMode) enterApp(); else showAuth();
   registerServiceWorker();
 });

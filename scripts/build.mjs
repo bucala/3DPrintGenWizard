@@ -14,7 +14,8 @@ for (const p of ['index.html', 'manifest.webmanifest', 'css', 'js', 'assets', 'd
 const esbuild = await import('esbuild');
 rmSync('dist/js', { recursive: true, force: true });
 await esbuild.build({ entryPoints: ['js/app.js'], bundle: true, format: 'esm', minify: true, target: 'es2022', outfile: 'dist/js/app.js', legalComments: 'none' });
-await esbuild.build({ entryPoints: ['css/styles.css'], bundle: true, minify: true, outfile: 'dist/css/styles.css', loader: { '.css': 'css' } });
+rmSync('dist/css', { recursive: true, force: true });
+await esbuild.build({ entryPoints: ['css/index.css'], bundle: true, minify: true, outfile: 'dist/css/index.css', loader: { '.css': 'css' } });
 
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 const rel = (f) => f.replace(/^dist[\\/]/, '').split('\\').join('/');
@@ -89,10 +90,9 @@ self.addEventListener('fetch', (e) => {
 `);
 
 // Hlavičky pre nasadenie so statickými assetmi (Workers static assets).
+const { SECURITY_HEADERS } = await import('../src/security.js');
 writeFileSync('dist/_headers', `/*
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
-  X-Frame-Options: SAMEORIGIN
+${Object.entries(SECURITY_HEADERS).map(([k, v]) => `  ${k}: ${v}`).join('\n')}
 /sw.js
   Cache-Control: public, max-age=86400
 /assets/*
