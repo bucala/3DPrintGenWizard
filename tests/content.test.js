@@ -78,7 +78,7 @@ test('UI strings exist for every printer and nothing mentions the laser', () => 
 });
 
 test('device specs and maintenance cover H2S, A1 and AMS 2 Pro', () => {
-  for (const k of ['H2S', 'A1', 'AMS_2_PRO', 'AMS_LITE']) {
+  for (const k of ['H2S', 'A1', 'AMS_2_PRO', 'AMS_LITE', 'AMS_HT']) {
     assert.ok(DEVICE_SPECS[k].length >= 3, k);
     for (const g of DEVICE_SPECS[k]) for (const [label] of g.rows) assert.ok(label.sk && label.en);
     const m = MAINTENANCE_DEVICES[k];

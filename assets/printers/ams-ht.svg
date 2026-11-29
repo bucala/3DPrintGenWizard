@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 230">
+  <!-- Vlastná líniová ilustrácia AMS HT (čiernobiela, v štýle ostatných zariadení): jednoslotová vyhrievaná jednotka s klenutým vekom -->
+  <g fill="#fff" stroke="#2b2b2b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <!-- klenuté veko: bočný oblúk (bližší) a predná hrana (vzdialenejší oblúk posunutý doľava) -->
+    <path d="M72 116 C72 52 118 16 186 16 C254 16 300 52 300 112 L300 116 L128 124 Z"/>
+    <path d="M128 124 C128 62 168 26 232 24 C292 24 330 60 330 112 L330 118 L128 126 Z"/>
+    <!-- telo: predná úzka stena a dlhá bočná stena -->
+    <path d="M72 116 L128 124 L128 208 L72 198 Z"/>
+    <path d="M128 124 L330 118 L330 200 L128 208 Z"/>
+  </g>
+  <g fill="none" stroke="#2b2b2b" stroke-width="1.4" stroke-linecap="round">
+    <!-- spoj veka a tela -->
+    <path d="M72 122 L128 130 L330 124"/>
+    <!-- rukoväť veka -->
+    <path d="M222 26 C226 20 240 20 244 26"/>
+    <!-- vetracia mriežka vzadu -->
+    <path d="M306 150 L322 149 M306 158 L322 157 M306 166 L322 165 M306 174 L322 173"/>
+    <!-- spodná hrana / nožičky -->
+    <path d="M76 202 L128 212 L326 204"/>
+  </g>
+  <!-- displej (teplota, vlhkosť, zostávajúci čas) na prednej stene -->
+  <g stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M82 136 L118 141 L118 160 L82 155 Z" fill="#2b2b2b"/>
+  </g>
+  <g fill="#fff"><rect x="87" y="144" width="7" height="3" transform="skewY(8)"/><rect x="99" y="146" width="7" height="3" transform="skewY(8)"/></g>
+  <!-- vstup filamentu s kontrolkou -->
+  <g fill="#fff" stroke="#2b2b2b" stroke-width="1.6"><ellipse cx="100" cy="182" rx="7" ry="5"/></g>
+  <circle cx="114" cy="186" r="2" fill="#2b2b2b"/>
+  <!-- popis -->
+  <text x="236" y="186" font-family="Roboto Flex, Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="1" fill="#2b2b2b">AMS HT</text>
+</svg>

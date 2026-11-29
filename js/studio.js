@@ -35,6 +35,15 @@ export const STUDIO = {
       [T('Chyba pri odosielaní tlače', 'Failed to send print files'), `${W}/cs/software/bambu-studio/failed-to-send-print-files`],
       [T('Všetky riešenia problémov', 'All troubleshooting'), `${W}/cs/bambu-studio/troubleshoot`],
     ] },
+    { icon: 'local_fire_department', title: T('AMS HT (sušenie a podávanie)', 'AMS HT (drying & feeding)'), links: [
+      [T('Funkcie, sušenie a pracovný postup', 'Workflow and features incl. drying'), `${W}/en/ams-ht/Intr-to-ams-ht-workflow-and-features`],
+      [T('Časti a pripojenie', 'Parts and connection guide'), `${W}/en/ams-ht/manual/intro-and-connection-guide`],
+      [T('Vybalenie a inštalácia', 'Unboxing and setup'), `${W}/en/ams-ht/manual/unboxing-and-setup`],
+      [T('Stavy LED kontrolky', 'LED status'), `${W}/en/ams-ht/maintenance/led-status`],
+      [T('AMS HT sa nezapne', 'AMS HT does not power on'), `${W}/en/ams-ht/troubleshooting/failure-to-power-on`],
+      [T('Výmena PTFE trubičky v AMS HT', 'Replace the PTFE tube inside the AMS HT'), `${W}/en/filament-acc/acc/ptfe-tube#replacing-the-ptfe-tube-inside-the-ams-ht`],
+      [T('Všetky návody AMS HT', 'All AMS HT guides'), `${W}/en/ams-ht`],
+    ] },
     { icon: 'new_releases', title: T('Novinky', 'Release notes'), links: [
       [T('Poznámky k vydaniu Bambu Studio', 'Bambu Studio release notes'), `${W}/cs/software/bambu-studio/release`],
     ] },

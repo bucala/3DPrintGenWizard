@@ -4,12 +4,12 @@
 
 # 3D Print Gen Wizard
 
-**Interaktívny sprievodca 3D tlačou pre Bambu Lab H2S, A1 a AMS 2 Pro**<br>
+**Interaktívny sprievodca 3D tlačou pre Bambu Lab H2S, A1, AMS 2 Pro a AMS HT**<br>
 validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 16 500+ filamentov · údržba · slovník
 
 [![Live demo](https://img.shields.io/badge/▶_Spustiť_online-3dprintgenwizard.workers.dev-00AE42?style=for-the-badge&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 
-[![Verzia](https://img.shields.io/badge/verzia-1.5.0-006d32?style=flat-square)](CHANGELOG.md)
+[![Verzia](https://img.shields.io/badge/verzia-1.6.0-006d32?style=flat-square)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-E05735?style=flat-square)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosting-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 [![Material Design 3](https://img.shields.io/badge/UI-Material%20Design%203-757575?style=flat-square&logo=materialdesign&logoColor=white)](https://m3.material.io)
@@ -28,7 +28,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 | | Modul | Čo robí |
 |:-:|:--|:--|
 | 🔐 | **Prihlásenie a tímy** | E-mail + heslo, režim **Súkromný** (vlastné dáta) alebo **Pracovný** (tím zdieľa profily, cievky a údržbu; nastavenia má každý vlastné oproti tímovým predvoleným). Pozvánky kódom, role, synchronizácia medzi zariadeniami. |
-| 🖨️ | **Zariadenia** | Zostava = tlačiareň (**H2S** alebo **A1**) + vybavenie (**AMS 2 Pro** pre H2S, **AMS lite** pre A1). Kompletné špecifikácie všetkých zariadení, rýchle prepínanie zostavy z hlavičky. |
+| 🖨️ | **Zariadenia** | Zostava = tlačiareň (**H2S** alebo **A1**) + vybavenie (**AMS 2 Pro** a voliteľne **AMS HT** pre H2S, **AMS lite** pre A1). Kompletné špecifikácie všetkých zariadení, rýchle prepínanie zostavy z hlavičky. |
 | ✅ | **Živá validácia** | Používa tvoje **kalibrované profily** (max. objemová rýchlosť, teplota). |
 | ✅ | **Limity a pravidlá** | Slidery pre teploty, výšku vrstvy, šírku čiary a rýchlosť. Kontroluje limity tlačiarne, objemový prietok (s meračom), tlačový objem, trysky a pravidlá **AMS 2 Pro** (zakázané TPU ≤ 95A, TPE, PET-CF a CF/GF; PVA/BVOH len suché; rozmery cievok). |
 | 📖 | **Obrázkové návody** | Krokový sprievodca **H2S** (19 krokov, s AMS 2 Pro 26) a **A1** (19 krokov) s ilustráciami, náhľadmi, uloženým postupom a ovládaním šípkami. |
@@ -39,7 +39,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 | 🩺 | **Problémy** | 18 chýb tlače (stringing, warping, vrchná plocha, ghosting…) s ilustráciou „problém / správne“, príčinami a presnými parametrami Bambu Studio na opravu, prepojené na kalibračné testy. |
 | 🖥️ | **Bambu Studio** | Priame odkazy na oficiálnu wiki (kalibrácie, nastavenia, riešenie problémov), pracovný postup a Bambu Handy. |
 | 📚 | **Slovník** | 65 vlastných pojmov v 7 kategóriách, slovensky aj anglicky, s vyhľadávaním. |
-| 🛠️ | **Údržba** | Plány pre **H2S**, **AMS 2 Pro**, **A1** a **AMS lite** podľa oficiálnej wiki; počítadlo cievok a hodín, stav „na rade / čoskoro / v poriadku“. |
+| 🛠️ | **Údržba** | Plány pre **H2S**, **AMS 2 Pro**, **AMS HT**, **A1** a **AMS lite** podľa oficiálnej wiki; počítadlo cievok a hodín, stav „na rade / čoskoro / v poriadku“. |
 | 🌗 | **Material Design 3** | Navigačný rail na počítači a spodná lišta na mobile, svetlý aj tmavý režim, SK/EN jedným klikom. |
 
 ## 📸 Snímky obrazovky
@@ -139,7 +139,7 @@ flowchart LR
 │   ├── kb.js                  # znalostná báza: tlačiarne, AMS 2 Pro, materiály, kalibrácie
 │   ├── engine.js              # validácia, kalibračný postup, export presetu, STL
 │   ├── guides.js              # obrázkové návody H2S (± AMS 2 Pro) a A1
-│   ├── devices.js             # kompletné špecifikácie H2S, A1, AMS 2 Pro
+│   ├── devices.js             # kompletné špecifikácie H2S, A1, AMS 2 Pro, AMS HT, AMS lite
 │   ├── maintenance.js         # údržba podľa Bambu Wiki (3 zariadenia)
 │   ├── troubleshoot.js        # chyby tlače, ilustrácie a opravy v Bambu Studio
 │   ├── studio.js              # odkazy a menu Bambu Studio
@@ -170,6 +170,7 @@ flowchart LR
 | Abrazívne CF/GF | ✅ kalená tryska | ⛔ nerezová tryska |
 | ABS / ASA / PC / PA | ✅ + ohrev komory 65 °C | ⚠️ neodporúča sa |
 | AMS 2 Pro | ✅ | ⛔ (A1 používa AMS lite) |
+| AMS HT (sušenie do 85 °C) | ✅ popri AMS 2 Pro | ⛔ v aplikácii (len cez A1 AMS Hub, nie s AMS lite) |
 
 </details>
 
@@ -221,7 +222,7 @@ Aplikácia je navrhnutá tak, aby po prvom načítaní takmer nezaťažovala Clo
 
 ## 📝 Verzie a changelog
 
-Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.5.0** sa zobrazuje v pätičke aplikácie.
+Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.6.0** sa zobrazuje v pätičke aplikácie.
 
 ```bash
 # 1. zmeny zapisuj do sekcie [Unreleased] v CHANGELOG.md
@@ -298,4 +299,4 @@ Run `npm start` locally, `npm test` for tests and `npm run deploy` to deploy.
 
 </details>
 
-<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.5.0</a></sub></div>
+<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.6.0</a></sub></div>

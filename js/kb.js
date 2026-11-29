@@ -81,6 +81,33 @@ export const AMS_LITE = {
 };
 
 export const ACCESSORIES = { AMS_2_PRO, AMS_LITE };
+
+// AMS HT – jednoslotová vyhrievaná jednotka (sušenie do 85 °C), primárne doplnok k H2S popri AMS 2 Pro.
+// Zdroj: eu.store.bambulab.com/products/ams-ht (špecifikácie, FAQ), wiki.bambulab.com/en/ams-ht.
+// Sušenie vyžaduje vlastný napájací kábel A zároveň pripojenie 6-pin káblom k zapnutej tlačiarni – bez tlačiarne nesuší.
+// K A1 sa dá pripojiť len cez A1 Series AMS Hub (SA013) a nekombinuje sa s AMS lite – v aplikácii je preto len pre H2S.
+export const AMS_HT = {
+  id: 'AMS_HT',
+  name: 'AMS HT',
+  model: '',
+  compatiblePrinters: ['H2S'],
+  img: 'assets/printers/ams-ht.svg',
+  wikiUrl: 'https://wiki.bambulab.com/en/ams-ht',
+  storeUrl: 'https://eu.store.bambulab.com/products/ams-ht',
+  maintenanceUrl: 'https://wiki.bambulab.com/en/ams-ht',
+  slots: 1,
+  maxDryingTempC: 85,
+  spoolWidthMm: [50, 68],
+  spoolDiameterMm: [197, 202],
+  filamentDiameterMm: 1.75,
+  rfid: true,
+  averagePowerW: 150,
+  dimensionsMm: [114, 280, 245],
+  weightKg: 1.21,
+  dryingNeedsPrinter: true,
+};
+/** AMS HT je k dispozícii pre danú tlačiareň. */
+export const htCompatible = (printerId) => AMS_HT.compatiblePrinters.includes(printerId);
 /** Systém AMS kompatibilný s tlačiarňou (H2S → AMS 2 Pro, A1 → AMS lite). */
 export function getAccessory(printerId) {
   return Object.values(ACCESSORIES).find((a) => a.compatiblePrinters.includes(printerId)) || null;
@@ -124,6 +151,12 @@ export const MATERIALS = [
 const AMS_LITE_RULES = { TPU: 'forbidden', TPE: 'forbidden', PVA: 'forbidden', BVOH: 'forbidden', PETG_CF: 'notRecommended', PAHT_CF: 'notRecommended', PET_CF: 'notRecommended', PPA_CF: 'notRecommended', PPS_CF: 'notRecommended', GENERIC_CF_GF: 'notRecommended' };
 for (const m of MATERIALS) m.amsLite = AMS_LITE_RULES[m.id] || 'ok';
 
+// AMS HT: automatické podávanie ako AMS 2 Pro; TPE, bežné TPU, PET-CF a ostatné CF/GF len cez zadný bypass výstup (TPU outlet)
+// s ručným zavedením; PVA/BVOH iba suché (AMS HT ich vie pred tlačou vysušiť). Sušenie do 85 °C – PPA/PPS potrebujú viac.
+const AMS_HT_RULES = { TPU: 'bypass', TPE: 'bypass', PET_CF: 'bypass', PPA_CF: 'bypass', PPS_CF: 'bypass', GENERIC_CF_GF: 'bypass', PVA: 'dryFirst', BVOH: 'dryFirst', PPS: 'unlisted' };
+const AMS_HT_PARTIAL_DRY = ['PPA_CF', 'PPS', 'PPS_CF'];
+for (const m of MATERIALS) { m.amsHt = AMS_HT_RULES[m.id] || 'ok'; m.amsHtPartialDry = AMS_HT_PARTIAL_DRY.includes(m.id); }
+
 // Orientačné kalibračné rozsahy pre klasickú trysku 0,4 mm a suchý filament.
 // Zdroj: tabuľky „Pressure Advance“ a „Maximální objemová rychlost“ (VYTISKNUTO.).
 // Slúžia na nastavenie rozsahu testu a kontrolu výsledku – skutočnú hodnotu určí až kalibrácia.
@@ -144,6 +177,7 @@ export const PREFLIGHT = {
   A1: ['a1Cable', 'a1Clearance', 'a1Wifi'],
   AMS: ['amsSpoolSize', 'amsDryPva', 'amsNoSoftTpu'],
   AMS_LITE: ['amsLiteSpool', 'amsLitePlacement', 'amsLiteNoFlex'],
+  AMS_HT: ['htPower', 'htDesiccant', 'htVents'],
 };
 
 export function getMaterial(id) {

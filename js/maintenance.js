@@ -42,6 +42,23 @@ export const MAINTENANCE_DEVICES = {
       { interval: 'monthly', what: T('Kontrola trubičiek pri údržbe tlačiarne', 'Tube check with printer maintenance'), how: T('Pri každej údržbe tlačiarne skontroluj opotrebenie PTFE trubičiek.', 'Check PTFE tubes for wear at every printer maintenance.') },
     ],
   },
+  AMS_HT: {
+    name: 'AMS HT',
+    img: 'assets/printers/ams-ht.svg',
+    wiki: 'https://wiki.bambulab.com/en/ams-ht',
+    intro: T('Jednoslotová vyhrievaná jednotka – udržiavaj ju suchú, s čistými vetracími otvormi a funkčným podávaním. Pred údržbou odpoj napájací aj 6-pin kábel.',
+      'Single-slot heated unit – keep it dry, with clear vents and reliable feeding. Unplug both the power cord and the 6-pin cable before maintenance.'),
+    tools: T('Vysúšadlo, náhradná PTFE trubička, imbusy H1.5 a H2.0, utierka.', 'Desiccant, spare PTFE tube, H1.5 and H2.0 hex keys, cloth.'),
+    tasks: [
+      { interval: 'asNeeded', what: T('Vysúšadlo', 'Desiccant'), how: T('Keď žlté guľôčky stmavnú do zelena, vymeň ho alebo vysuš. Vkladá sa len 1 vrecko pod hnaný podporný hriadeľ, bez vonkajšieho obalu.', 'When the yellow beads turn dark green, replace or regenerate it. Use only 1 pack under the driven support shaft, without the outer wrap.') },
+      { interval: 'bimonthly', what: T('Vnútorná PTFE trubička', 'Internal PTFE tube'), how: T('Bežne každé 2 mesiace, pri abrazívnych (CF/GF) materiáloch skôr alebo pri viditeľnom opotrebení.', 'Normally every 2 months; sooner with abrasive (CF/GF) materials or when visibly worn.') },
+      { interval: 'monthly', what: T('Tesnenie veka a senzor otvorenia', 'Lid gasket and lid-open sensor'), how: T('Skontroluj gumové tesnenie (vzduchotesnosť) a či displej hlási zatvorené veko.', 'Check the rubber gasket (airtightness) and that the screen reports the lid as closed.') },
+      { interval: 'monthly', what: T('Vetracie otvory (spodný prívod, zadný výfuk)', 'Air vents (bottom intake, rear exhaust)'), how: T('Vyčisti prach; otvory nesmú byť zakryté – inak sušenie nefunguje naplno.', 'Clean dust; the vents must not be blocked or drying loses efficiency.') },
+      { interval: 'asNeeded', what: T('Kondenzácia pri sušení', 'Condensation while drying'), how: T('Pri veľmi vlhkom materiáli (napr. PVA) krátko otvor veko a vypusť paru – zabráni skratu.', 'With very wet filament (e.g. PVA) briefly open the lid to release steam – prevents short circuits.') },
+      { interval: 'asNeeded', what: T('Podávač, odometer a uvoľňovacie tlačidlo', 'Feeder, odometer and release button'), how: T('Pri chybách zavádzania (LED červená bliká jedenkrát) skontroluj podávač a vyčisti zvyšky filamentu.', 'On loading errors (red LED single flash) check the feeder and clear filament debris.') },
+      { interval: 'asNeeded', what: T('Káble 6-pin a napájanie', '6-pin and power cables'), how: T('Ak sa AMS HT nezapne alebo ho tlačiareň nevidí: skontroluj piny (prach, ohnutie), skús iný kábel.', 'If the AMS HT does not power on or is not detected: check the pins (dust, bent) and try another cable.') },
+    ],
+  },
   AMS_LITE: {
     name: 'AMS lite',
     img: 'assets/printers/ams-lite.svg',

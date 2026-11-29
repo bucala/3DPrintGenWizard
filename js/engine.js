@@ -1,5 +1,5 @@
 // Validačné pravidlá, kalibračný postup a export pre Bambu Studio. Čisté funkcie bez DOM – testované v tests/.
-import { PRINTERS, PREFLIGHT, getMaterial, getCalibrationRanges, getAccessory } from './kb.js';
+import { PRINTERS, PREFLIGHT, AMS_HT, htCompatible, getMaterial, getCalibrationRanges, getAccessory } from './kb.js';
 import { STUDIO_PROFILES } from './studio-profiles.js';
 
 const round = (v, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
@@ -47,17 +47,21 @@ export function checkCalibrationResult(materialId, kind, value) {
 
 // ---------- Zariadenia ----------
 
-/** Konfigurácia: tlačiareň + príslušenstvo (AMS 2 Pro). */
-export function getSetup(printerId, useAms = false) {
+/** Konfigurácia: tlačiareň + príslušenstvo (AMS 2 Pro / AMS lite) + voliteľne AMS HT (len H2S). */
+export function getSetup(printerId, useAms = false, useHt = false) {
   const p = PRINTERS[printerId] ? printerId : 'H2S';
   const acc = getAccessory(p);
   const ams = Boolean(useAms) && Boolean(acc);
+  const ht = Boolean(useHt) && htCompatible(p);
   return {
-    key: `${p}${ams ? '+' + acc.id : ''}`,
+    key: `${p}${ams ? '+' + acc.id : ''}${ht ? '+AMS_HT' : ''}`,
     printerId: p,
     useAms: ams,
+    useHt: ht,
+    ht: htCompatible(p) ? AMS_HT : null,
     accessory: acc,
     accessoryName: acc ? acc.name : '',
+    extrasLabel: [ams ? acc.name : '', ht ? AMS_HT.name : ''].filter(Boolean).join(' + '),
     img: p === 'A1' ? 'assets/printers/a1.png' : ams ? 'assets/printers/h2s-ams.png' : 'assets/printers/h2s.png',
     printerImg: p === 'A1' ? 'assets/printers/a1.png' : 'assets/printers/h2s.png',
     guide: p === 'A1' ? 'a1' : ams ? 'h2s-ams' : 'h2s',
@@ -83,6 +87,7 @@ export function validateSetup(input) {
   const m = getMaterial(input.materialId);
   const cal = input.calibration || null;
 
+  const useHt = Boolean(input.useHt) && htCompatible(p.id);
   if (input.useAms) {
     const acc = getAccessory(p.id);
     if (!acc) add('error', 'amsNotSupported', { printer: p.name });
@@ -90,7 +95,7 @@ export function validateSetup(input) {
       if (m && acc.id === 'AMS_2_PRO') {
         if (m.ams === 'forbidden') add('error', 'amsForbidden', { material: m.name, alt: 'h2s' });
         else if (m.ams === 'dryFirst') add('warning', 'amsDryFirst', { material: m.name });
-        else if (m.ams === 'partial') add('info', 'amsPartialDry', { material: m.name, temp: acc.maxDryingTempC });
+        else if (m.ams === 'partial' && !(useHt && m.amsHt === 'ok')) add('info', 'amsPartialDry', { material: m.name, temp: acc.maxDryingTempC });
         else if (m.ams === 'unlisted') add('warning', 'amsUnlisted', { material: m.name });
       }
       if (m && acc.id === 'AMS_LITE') {
@@ -106,6 +111,23 @@ export function validateSetup(input) {
     }
   }
 
+  // AMS HT (H2S): plné sušenie do 85 °C, bypass výstup pre materiály, ktoré AMS nepodáva.
+  if (useHt) {
+    if (!input.useAms) {
+      const sw = Number(input.spoolWidthMm);
+      const sd = Number(input.spoolDiameterMm);
+      if (sw && (sw < AMS_HT.spoolWidthMm[0] || sw > AMS_HT.spoolWidthMm[1])) add('error', 'spoolWidth', { value: sw, min: AMS_HT.spoolWidthMm[0], max: AMS_HT.spoolWidthMm[1], acc: AMS_HT.name });
+      if (sd && (sd < AMS_HT.spoolDiameterMm[0] || sd > AMS_HT.spoolDiameterMm[1])) add('error', 'spoolDiameter', { value: sd, min: AMS_HT.spoolDiameterMm[0], max: AMS_HT.spoolDiameterMm[1], acc: AMS_HT.name });
+    }
+    if (m) {
+      if (m.amsHt === 'bypass') add(input.useAms ? 'info' : 'warning', 'htBypass', { material: m.name });
+      else if (m.amsHt === 'dryFirst') add(input.useAms ? 'info' : 'warning', 'htDryFirst', { material: m.name, temp: AMS_HT.maxDryingTempC });
+      else if (m.amsHt === 'unlisted' && !input.useAms) add('warning', 'htUnlisted', { material: m.name });
+      if (m.amsHtPartialDry) add('info', 'htPartialDry', { material: m.name, temp: AMS_HT.maxDryingTempC });
+      else if (m.ams === 'partial' && m.amsHt === 'ok') add('info', 'htFullDry', { material: m.name, temp: AMS_HT.maxDryingTempC });
+    }
+  }
+
   if (m) {
     if (p.id === 'A1') {
       if (m.a1 === 'notRecommended') add('warning', 'a1NotRecommended', { material: m.name });
@@ -116,7 +138,7 @@ export function validateSetup(input) {
     if (m.bed[0] > p.maxBedTempC) add('error', 'materialBedTooHot', { material: m.name, need: m.bed[0], max: p.maxBedTempC });
     if (m.chamber && p.activeChamberHeatingC) add('info', 'useChamber', { material: m.name, temp: p.activeChamberHeatingC });
     if (m.hygroscopic) add('info', 'hygroscopic', { material: m.name });
-    if (m.flexible && !input.useAms) add('info', 'flexibleFeed', { material: m.name });
+    if (m.flexible && !input.useAms && !useHt) add('info', 'flexibleFeed', { material: m.name });
   }
 
   const nt = Number(input.nozzleTempC);
@@ -167,10 +189,11 @@ export function validateSetup(input) {
 }
 
 /** Zoznam položiek kontroly pred tlačou (pre-flight). */
-export function preflightChecklist({ printerId, useAms }) {
+export function preflightChecklist({ printerId, useAms, useHt }) {
   const items = [...(PREFLIGHT[printerId] || [])];
   const acc = getAccessory(printerId);
   if (useAms && acc) items.push(...(acc.id === 'AMS_LITE' ? PREFLIGHT.AMS_LITE : PREFLIGHT.AMS));
+  if (useHt && htCompatible(printerId)) items.push(...PREFLIGHT.AMS_HT);
   return items;
 }
 
@@ -197,11 +220,11 @@ export function mapDbMaterial({ type = '', name = '', tags = [], shoreA } = {}) 
 }
 
 /** Kompatibilita materiálu z databázy s konfiguráciou tlačiarne. */
-export function dbCompatibility(m, setup, { useAms = setup.useAms } = {}) {
+export function dbCompatibility(m, setup, { useAms = setup.useAms, useHt = setup.useHt } = {}) {
   const p = PRINTERS[setup.printerId];
   const kbId = mapDbMaterial(m);
-  const issues = kbId ? validateSetup({ printerId: setup.printerId, materialId: kbId, useAms, calibration: { db: true } }) : [];
-  const filtered = issues.filter((i) => !['materialTooHot', 'materialBedTooHot', 'useChamber', 'hygroscopic', 'flexibleFeed', 'notCalibrated'].includes(i.code));
+  const issues = kbId ? validateSetup({ printerId: setup.printerId, materialId: kbId, useAms, useHt, calibration: { db: true } }) : [];
+  const filtered = issues.filter((i) => !['materialTooHot', 'materialBedTooHot', 'useChamber', 'hygroscopic', 'flexibleFeed', 'notCalibrated', 'htFullDry', 'htPartialDry'].includes(i.code));
   if (m.tMin && m.tMin > p.maxNozzleTempC) filtered.push({ level: 'error', code: 'materialTooHot', params: { material: m.name, need: m.tMin, max: p.maxNozzleTempC } });
   if (m.bMin && m.bMin > p.maxBedTempC) filtered.push({ level: 'error', code: 'materialBedTooHot', params: { material: m.name, need: m.bMin, max: p.maxBedTempC } });
   const status = filtered.some((i) => i.level === 'error') ? 'error' : filtered.some((i) => i.level === 'warning') ? 'warning' : 'ok';

@@ -167,4 +167,35 @@ export const DEVICE_SPECS = {
       [T('PTFE trubičky (A1)', 'PTFE tubes (A1)'), '2 × 730 mm + 2 × 850 mm'],
     ] },
   ],
+  AMS_HT: [
+    { title: T('Telo', 'Body'), icon: 'inventory', rows: [
+      [T('Počet slotov', 'Slots'), T('1 (jedna cievka)', '1 (single spool)')],
+      [T('Rozmery', 'Dimensions'), '114 × 280 × 245 mm'],
+      [T('Hmotnosť', 'Net weight'), '1,21 kg'],
+      [T('Materiál krytu', 'Housing material'), T('PC/PA, nehorľavosť UL 94 V-0', 'PC/PA, flame retardant UL 94 V-0')],
+      [T('Displej', 'Screen'), T('Teplota, vlhkosť a zostávajúci čas sušenia', 'Temperature, humidity and remaining drying time')],
+      [T('Kompatibilita', 'Compatibility'), T('H2S – spolu s AMS 2 Pro (6-pin Bambu Bus); k A1 len cez A1 Series AMS Hub (SA013), nie s AMS lite', 'H2S – together with the AMS 2 Pro (6-pin Bambu Bus); A1 only via the A1 Series AMS Hub (SA013), not with the AMS lite')],
+    ] },
+    { title: T('Cievky a materiály', 'Spools & filaments'), icon: 'album', rows: [
+      [T('Priemer filamentu', 'Filament diameter'), '1,75 mm'],
+      [T('Rozmer cievky', 'Spool size'), T('šírka 50–68 mm, priemer 197–202 mm', 'width 50–68 mm, diameter 197–202 mm')],
+      [T('Podávanie z AMS', 'AMS feeding'), 'PLA, PETG, ABS, ASA, PET, PA, PC, PVA/BVOH (suché), PP, POM, HIPS, Bambu PLA-CF/PAHT-CF/PETG-CF, Support for PLA/PETG, TPU for AMS'],
+      [T('Bypass výstup (TPU outlet)', 'Bypass outlet (TPU outlet)'), T('TPE, bežné TPU, Bambu PET-CF / TPU 95A a iné CF/GF – zavedenie ručne, bez automatickej výmeny', 'TPE, generic TPU, Bambu PET-CF / TPU 95A and other CF/GF – manual loading, no automatic switching')],
+      [T('Nepodporované', 'Not supported'), T('Vlhké PVA a BVOH', 'Damp PVA and BVOH')],
+      [T('RFID a odometria', 'RFID & odometry'), T('Áno – odhad zostatku a automatické dopĺňanie', 'Yes – remaining estimate and auto refill')],
+    ] },
+    { title: T('Sušenie', 'Drying'), icon: 'local_fire_department', rows: [
+      [T('Max. teplota sušenia', 'Max drying temperature'), '85 °C'],
+      [T('Režimy', 'Modes'), T('Rotačné (cievka sa otočí o 30° každých 5 min) a statické (filament v podávači)', 'Rotating (spool turns 30° every 5 min) and static (filament in the feeder)')],
+      [T('Plne vysuší', 'Fully dries'), 'PLA, PETG, ABS, ASA, PET, PA, PC, PVA, BVOH, PP, POM, HIPS, Bambu PLA-CF/PAHT-CF/PETG-CF, TPU for AMS'],
+      [T('Čiastočne', 'Partially'), T('PPA, PPS (potrebujú viac ako 85 °C)', 'PPA, PPS (need more than 85 °C)')],
+      [T('Odvod vlhkosti', 'Moisture discharge'), T('Aktívny prívod a výfuk vzduchu, utesnené veko, senzor otvorenia veka, vysúšadlo', 'Active air intake and vent, sealed lid, lid-open sensor, desiccant')],
+      [T('Podmienka sušenia', 'Drying requirement'), T('Vlastný napájací kábel + pripojenie k zapnutej tlačiarni (6-pin); samostatne bez tlačiarne nesuší', 'Own power cord + connection to a powered-on printer (6-pin); cannot dry standalone')],
+    ] },
+    { title: T('Napájanie', 'Power'), icon: 'power', rows: [
+      [T('Vstup', 'Input'), 'AC 100–240 V, 50/60 Hz · DC 24 V'],
+      [T('Priemerný príkon', 'Average power'), '150 W'],
+      [T('V balení', 'In the box'), T('Vysúšadlo, PTFE trubičky (2 × 263 mm + 900 mm), kábel Bambu Bus 6-pin, napájací kábel', 'Desiccant, PTFE tubes (2 × 263 mm + 900 mm), Bambu Bus 6-pin cable, power cord')],
+    ] },
+  ],
 };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSetup, preflightChecklist, flowRateExact, flowRateVisual, maxVolumetricSpeed, volumetricFlow, maxSpeedForFlow, checkCalibrationResult } from '../js/engine.js';
+import { getSetup, dbCompatibility, validateSetup, preflightChecklist, flowRateExact, flowRateVisual, maxVolumetricSpeed, volumetricFlow, maxSpeedForFlow, checkCalibrationResult } from '../js/engine.js';
 import { STRINGS, setLang, issueText } from '../js/i18n.js';
 
 const codes = (issues) => issues.map((i) => i.code);
@@ -92,4 +92,38 @@ test('every message key exists in both languages', () => {
   assert.match(txt, /TPU Filament Inlet/);
   assert.doesNotMatch(txt, /\{\w+\}/);
   assert.match(issueText({ code: 'layerTooThick', params: { value: 0.35, max: 0.3 } }), /0,35/);
+});
+
+test('AMS HT: only for H2S, full drying instead of AMS 2 Pro partial', () => {
+  assert.equal(getSetup('A1', true, true).useHt, false);
+  const s = getSetup('H2S', true, true);
+  assert.equal(s.useHt, true);
+  assert.equal(s.key, 'H2S+AMS_2_PRO+AMS_HT');
+  assert.equal(s.extrasLabel, 'AMS 2 Pro + AMS HT');
+  const pa = validateSetup({ printerId: 'H2S', materialId: 'PA', useAms: true, useHt: true }).map((i) => i.code);
+  assert.ok(pa.includes('htFullDry'));
+  assert.ok(!pa.includes('amsPartialDry'));
+  const noHt = validateSetup({ printerId: 'H2S', materialId: 'PA', useAms: true }).map((i) => i.code);
+  assert.ok(noHt.includes('amsPartialDry') && !noHt.includes('htFullDry'));
+  // A1 ignoruje AMS HT
+  assert.ok(!validateSetup({ printerId: 'A1', materialId: 'PA', useHt: true }).some((i) => i.code.startsWith('ht')));
+});
+
+test('AMS HT: bypass for TPU/CF, PVA dry first, PPA partial drying, spool size', () => {
+  const tpu = validateSetup({ printerId: 'H2S', materialId: 'TPU', useAms: false, useHt: true });
+  assert.ok(tpu.some((i) => i.code === 'htBypass' && i.level === 'warning'));
+  assert.ok(!tpu.some((i) => i.code === 'flexibleFeed'));
+  assert.ok(validateSetup({ printerId: 'H2S', materialId: 'PET_CF', useAms: true, useHt: true }).some((i) => i.code === 'htBypass' && i.level === 'info'));
+  assert.ok(validateSetup({ printerId: 'H2S', materialId: 'PVA', useHt: true }).some((i) => i.code === 'htDryFirst'));
+  assert.ok(validateSetup({ printerId: 'H2S', materialId: 'PPA_CF', useHt: true }).some((i) => i.code === 'htPartialDry'));
+  assert.ok(validateSetup({ printerId: 'H2S', materialId: 'PLA', useHt: true, spoolWidthMm: 45 }).some((i) => i.code === 'spoolWidth'));
+  for (const i of validateSetup({ printerId: 'H2S', materialId: 'TPU', useAms: true, useHt: true })) assert.ok(!issueText(i).includes('{'), i.code);
+});
+
+test('AMS HT: preflight and database compatibility', () => {
+  const pf = preflightChecklist({ printerId: 'H2S', useAms: true, useHt: true });
+  assert.ok(pf.includes('htPower') && pf.includes('htVents'));
+  assert.ok(!preflightChecklist({ printerId: 'A1', useAms: true, useHt: true }).includes('htPower'));
+  const c = dbCompatibility({ type: 'PA', name: 'PA6' }, getSetup('H2S', true, true));
+  assert.equal(c.status, 'ok');
 });

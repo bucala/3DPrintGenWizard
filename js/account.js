@@ -29,7 +29,7 @@ export async function api(path, { method = 'GET', body, keepalive = false } = {}
 // ---------- Kolekcie ----------
 // Osobné nastavenia (každý člen tímu si ich môže zmeniť oproti predvoleným hodnotám priestoru).
 // Dočasný stav rozhrania (otvorená záložka, filtre, aktuálny krok návodu) sa nesynchronizuje – ostáva len v zariadení.
-export const PERSONAL_KEYS = ['printer', 'ams', 'nozzle', 'material', 'lang', 'theme', 'costSettings'];
+export const PERSONAL_KEYS = ['printer', 'ams', 'amsHt', 'nozzle', 'material', 'lang', 'theme', 'costSettings'];
 export const PERSONAL_PREFIXES = ['guide:', 'calDraft:'];
 export const SHARED_KEYS = ['calProfiles', 'spools', 'maintLog', 'maintCounters'];
 export const isPersonalKey = (k) => PERSONAL_KEYS.includes(k) || (PERSONAL_PREFIXES.some((p) => k.startsWith(p)) && !k.endsWith(':idx'));

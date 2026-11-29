@@ -7,6 +7,20 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-29
+
+### Pridané
+- **AMS HT** ako druhé vybavenie H2S (popri AMS 2 Pro) – vlastná čiernobiela líniová ilustrácia v štýle ostatných zariadení, prepínač na stránke Zariadenia aj v hlavičke, štítok zostavy „H2S · AMS 2 Pro + AMS HT“.
+- Kompletné špecifikácie AMS HT (rozmery, materiály pre podávanie a bypass výstup, sušenie do 85 °C, rotačný a statický režim, napájanie) podľa obchodu a wiki Bambu Lab.
+- Validácia s AMS HT: plné vysušenie namiesto čiastočného v AMS 2 Pro (PA, PC, ABS, ASA, PVA…), bypass výstup pre TPU, TPE a CF/GF, PVA/BVOH len suché, PPA/PPS len čiastočne (> 85 °C), kontrola rozmerov cievky; databáza filamentov počíta s AMS HT.
+- Kontrola pred tlačou: napájací kábel + 6-pin k tlačiarni, vysúšadlo, voľné vetracie otvory.
+- **Údržba AMS HT** (vysúšadlo, vnútorná PTFE trubička, tesnenie veka, vetracie otvory, kondenzácia, podávač, káble).
+- Sušenie: zvýraznený stĺpec AMS HT, postup spustenia sušenia; sklad cievok ukazuje sušenie v AMS HT.
+- Slovník (AMS HT, bypass výstup, rotačné a statické sušenie), riešenie problémov „Vlhký filament“, Bambu Studio sekcia s odkazmi na wiki AMS HT, poznámka k inštalácii v Návodoch.
+
+### Poznámka
+- AMS HT podľa Bambu Lab **nesuší samostatne** – sušenie vyžaduje vlastný napájací kábel a pripojenie 6-pin káblom k zapnutej tlačiarni. Pri A1 je preto prepínač vypnutý (pripojenie k A1 len cez A1 Series AMS Hub a nie spolu s AMS lite).
+
 ## [1.5.0] - 2026-11-29
 
 ### Zmenené – optimalizácia prevádzky (Cloudflare)
@@ -122,7 +136,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.2.0...v1.3.0

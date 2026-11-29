@@ -290,6 +290,7 @@ export const PROBLEMS = [
     causes: T(['Filament nasal vlhkosť zo vzduchu', 'Otvorená cievka bez vysúšadla'], ['Filament absorbed air moisture', 'Open spool without desiccant']),
     fixes: [
       F('hardware', 'AMS 2 Pro', T('Sušenie v AMS 2 Pro', 'Drying in the AMS 2 Pro'), T('PLA/PETG plne vysuší (do 65 °C); PA, PC, ABS len čiastočne – na tie AMS HT alebo sušička.', 'Fully dries PLA/PETG (up to 65 °C); PA, PC, ABS only partially – use an AMS HT or dryer.')),
+      F('hardware', 'AMS HT', T('Sušenie v AMS HT (85 °C)', 'Drying in the AMS HT (85 °C)'), T('PA, PC, ABS/ASA, PVA, TPU for AMS vysuší naplno (napr. PA 85 °C / 12 h, PC 80 °C / 8 h). Zapoj napájací kábel aj 6-pin k tlačiarni; pri PVA sleduj kondenzáciu.', 'Fully dries PA, PC, ABS/ASA, PVA, TPU for AMS (e.g. PA 85 °C / 12 h, PC 80 °C / 8 h). Connect the power cord and the 6-pin cable to the printer; watch for condensation with PVA.')),
       F('hardware', T('Skladovanie', 'Storage'), T('Vysúšadlo', 'Desiccant'), T('Skladuj v uzavretom boxe s vysúšadlom, vlhkosť < 20 %.', 'Store sealed with desiccant, humidity < 20 %.')),
     ],
   },

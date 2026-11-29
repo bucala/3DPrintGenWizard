@@ -1,4 +1,4 @@
-import { PRINTERS, MATERIALS, getMaterial, getCalibrationRanges, getAccessory } from './kb.js';
+import { PRINTERS, MATERIALS, AMS_HT, htCompatible, getMaterial, getCalibrationRanges, getAccessory } from './kb.js';
 import {
   validateSetup, preflightChecklist, flowRateExact, flowRateVisual, maxVolumetricSpeed, volumetricFlow,
   getSetup, accessoryCompatible, dbCompatibility, calibrationPlan, reviewCalibration, buildStudioPreset, cubeStl, studioProfile, nozzleKey, mapDbMaterial,
@@ -63,19 +63,21 @@ const ROUTES = [
 ];
 
 // ---------- Stav ----------
-const state = { printerId: 'H2S', useAms: true, materialId: 'PLA', nozzle: 0.4, wizard: null, prefillNote: '' };
+const state = { printerId: 'H2S', useAms: true, useHt: false, materialId: 'PLA', nozzle: 0.4, wizard: null, prefillNote: '' };
 function loadState() {
   state.printerId = PRINTERS[store.get('printer')] ? store.get('printer') : 'H2S';
   state.useAms = store.get('ams', '1') === '1';
+  state.useHt = store.get('amsHt', '0') === '1';
   state.materialId = getMaterial(store.get('material')) ? store.get('material') : 'PLA';
   state.nozzle = Number(store.get('nozzle', '0.4')) || 0.4;
   state.wizard = null;
 }
-const setup = () => getSetup(state.printerId, state.useAms);
+const setup = () => getSetup(state.printerId, state.useAms, state.useHt);
 const printer = () => PRINTERS[state.printerId];
-const setupLabel = () => `${state.printerId}${setup().useAms ? ' · ' + setup().accessoryName : ''}`;
+const setupLabel = () => `${state.printerId}${setup().extrasLabel ? ' · ' + setup().extrasLabel : ''}`;
 function setPrinter(id) { state.printerId = id; store.set('printer', id); state.wizard = null; }
 function setAms(on) { state.useAms = on; store.set('ams', on ? '1' : '0'); if (state.wizard) state.wizard.useAms = setup().useAms; }
+function setHt(on) { state.useHt = on; store.set('amsHt', on ? '1' : '0'); }
 function setMaterial(id) { state.materialId = id; store.set('material', id); }
 function setNozzle(n) { state.nozzle = Number(n); store.set('nozzle', String(n)); }
 
@@ -98,7 +100,7 @@ function saveProfile(pid, mid, data, nz = state.nozzle) { const all = profiles()
 function deleteProfile(key) { const all = profiles(); delete all[key]; store.setJson('calProfiles', all); }
 
 // ---------- Záloha (export / import) ----------
-const BACKUP_KEYS = ['calProfiles', 'maintLog', 'maintCounters', 'spools', 'costSettings', 'printer', 'ams', 'nozzle', 'material', 'lang', 'theme'];
+const BACKUP_KEYS = ['calProfiles', 'maintLog', 'maintCounters', 'spools', 'costSettings', 'printer', 'ams', 'amsHt', 'nozzle', 'material', 'lang', 'theme'];
 function backupData() {
   const data = {};
   for (const k of BACKUP_KEYS) { const v = store.get(k, null); if (v != null) data[k] = v; }
@@ -115,6 +117,7 @@ function restoreBackup(obj) {
   for (const [k, v] of Object.entries(obj.data)) if (typeof v === 'string') store.set(k, v);
   state.printerId = PRINTERS[store.get('printer')] ? store.get('printer') : state.printerId;
   state.useAms = store.get('ams', '1') === '1';
+  state.useHt = store.get('amsHt', '0') === '1';
   state.nozzle = Number(store.get('nozzle', '0.4')) || 0.4;
   state.materialId = getMaterial(store.get('material')) ? store.get('material') : state.materialId;
   state.wizard = null;
@@ -146,10 +149,12 @@ function viewHome(root) {
   const p = printer();
   const acc = getAccessory(state.printerId);
   const ams = Boolean(acc);
-  const specTab = store.get('specTab', 'printer') === 'ams' && s.useAms ? 'ams' : 'printer';
+  const htOk = htCompatible(state.printerId);
+  const st = store.get('specTab', 'printer');
+  const specTab = st === 'ams' && s.useAms ? 'ams' : st === 'ht' && s.useHt ? 'ht' : 'printer';
   root.innerHTML = `
   <section class="setup-hero">
-    <div class="setup-stage"><img src="${s.img}" alt="${esc(setupLabel())}"></div>
+    <div class="setup-stage"><img src="${s.img}" alt="${esc(setupLabel())}">${s.useHt ? `<img class="stage-extra" src="${AMS_HT.img}" alt="AMS HT">` : ''}</div>
     <div class="setup-body">
       <span class="label-large accent">${esc(t('myDevice'))}</span>
       <h1 class="headline-large">Bambu Lab ${esc(setupLabel())}</h1>
@@ -159,6 +164,7 @@ function viewHome(root) {
         <span class="chip assist">${icon('speed')}${p.maxSpeedMmS} mm/s</span>
         <span class="chip assist">${icon('water_drop')}${p.maxFlowMm3S} mm³/s</span>
         ${s.useAms ? `<span class="chip assist">${icon('inventory')}${esc(acc.name)}</span>` : ''}
+        ${s.useHt ? `<span class="chip assist">${icon('local_fire_department')}AMS HT · 85 °C</span>` : ''}
       </div>
       <div class="actions">
         <a class="btn filled" href="#wizard">${icon('fact_check')}${esc(t('actValidate'))}</a>
@@ -188,6 +194,12 @@ function viewHome(root) {
         <span class="device-text"><strong>${esc(acc.name)}${acc.model ? ` <span class="muted">(${acc.model})</span>` : ''}</strong><small>${esc(t('amsDesc_' + acc.id))}</small></span>
         <span class="switch compact"><input type="checkbox" id="amsToggle" ${s.useAms ? 'checked' : ''} aria-label="${esc(t('useAccessory', { acc: acc.name }))}"><span class="track"><span class="thumb"></span></span></span>
       </label>
+      <label class="device-card accessory ${s.useHt ? 'selected' : ''} ${htOk ? '' : 'disabled'}">
+        <span class="device-thumb"><img src="${AMS_HT.img}" alt=""></span>
+        <span class="device-text"><strong>AMS HT</strong><small>${esc(t('amsDesc_AMS_HT'))}</small>${htOk ? '' : `<small class="muted">${esc(t('htNotForA1'))}</small>`}</span>
+        <span class="switch compact"><input type="checkbox" id="htToggle" ${s.useHt ? 'checked' : ''} ${htOk ? '' : 'disabled'} aria-label="${esc(t('useAccessory', { acc: 'AMS HT' }))}"><span class="track"><span class="thumb"></span></span></span>
+      </label>
+      ${s.useHt ? `<p class="note">${icon('power')} ${esc(t('htPowerNote'))}</p>` : ''}
     </section>
   </div>
 
@@ -196,8 +208,9 @@ function viewHome(root) {
       <div class="segmented small" role="radiogroup" aria-label="${esc(t('specsTitle'))}">
         <label><input type="radio" name="specTab" value="printer" ${specTab === 'printer' ? 'checked' : ''}><span>${esc(state.printerId)}</span></label>
         ${s.useAms ? `<label><input type="radio" name="specTab" value="ams" ${specTab === 'ams' ? 'checked' : ''}><span>${esc(acc.name)}</span></label>` : ''}
+        ${s.useHt ? `<label><input type="radio" name="specTab" value="ht" ${specTab === 'ht' ? 'checked' : ''}><span>AMS HT</span></label>` : ''}
       </div></div>
-    ${specTables(specTab === 'ams' ? acc.id : state.printerId)}
+    ${specTables(specTab === 'ams' ? acc.id : specTab === 'ht' ? 'AMS_HT' : state.printerId)}
   </section>`;
 
   $$('[data-printer]', root).forEach((b) => b.addEventListener('click', () => {
@@ -206,6 +219,7 @@ function viewHome(root) {
     snackbar(`${t('selected')}: Bambu Lab ${setupLabel()}`);
   }));
   $('#amsToggle', root).addEventListener('change', (e) => { setAms(e.target.checked); renderShell(); snackbar(`Bambu Lab ${setupLabel()}`); });
+  $('#htToggle', root).addEventListener('change', (e) => { setHt(e.target.checked); renderShell(); snackbar(`Bambu Lab ${setupLabel()}`); });
   $$('[name=specTab]', root).forEach((r) => r.addEventListener('change', () => { store.set('specTab', r.value); renderShell(); }));
 }
 
@@ -256,8 +270,8 @@ function viewWizard(root) {
       ${slider('speedMmS', t('speed'), 20, 1000, 10, w.speedMmS, 'mm/s')}
       <div class="field-label">${esc(t('modelSize'))} <em>(${esc(t('optional'))})</em></div>
       <div class="triple">${textField('sx', 'X', w.sx)}${textField('sy', 'Y', w.sy)}${textField('sz', 'Z', w.sz)}</div>
-      ${s.useAms ? `<label class="switch"><input type="checkbox" id="useAms" name="useAms" ${w.useAms ? 'checked' : ''}><span class="track"><span class="thumb"></span></span>${esc(t('useAms'))}</label>
-      <div class="triple two" id="amsFields" ${w.useAms ? '' : 'hidden'}>${textField('spoolWidthMm', t('spoolWidth'), w.spoolWidthMm)}${textField('spoolDiameterMm', t('spoolDiameter'), w.spoolDiameterMm)}</div>` : ''}
+      ${s.useAms ? `<label class="switch"><input type="checkbox" id="useAms" name="useAms" ${w.useAms ? 'checked' : ''}><span class="track"><span class="thumb"></span></span>${esc(t('useAms'))}</label>` : ''}
+      ${s.useAms || s.useHt ? `<div class="triple two" id="amsFields" ${w.useAms || s.useHt ? '' : 'hidden'}>${textField('spoolWidthMm', t('spoolWidth'), w.spoolWidthMm)}${textField('spoolDiameterMm', t('spoolDiameter'), w.spoolDiameterMm)}</div>` : ''}
     </form>
     <div id="wizardOut"></div>
   </div>`;
@@ -298,10 +312,10 @@ function viewWizard(root) {
       el.style.setProperty('--pct', `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
     }
     const af = $('#amsFields', root);
-    if (af) af.hidden = !w.useAms;
+    if (af) af.hidden = !(w.useAms || s.useHt);
     const cal = profileFor(s.printerId, w.materialId);
     const input = {
-      printerId: s.printerId, materialId: w.materialId, useAms: w.useAms, calibration: cal,
+      printerId: s.printerId, materialId: w.materialId, useAms: w.useAms, useHt: s.useHt, calibration: cal,
       nozzleDiameterMm: w.nozzleDiameterMm, nozzleTempC: w.nozzleTempC, bedTempC: w.bedTempC,
       layerHeightMm: w.layerHeightMm, lineWidthMm: w.lineWidthMm, speedMmS: w.speedMmS,
       modelSizeMm: [w.sx, w.sy, w.sz].map(parseNum),
@@ -540,7 +554,7 @@ function viewGuides(root) {
   const key = `guide:${s.key}`;
   const done = new Set(store.json(key + ':done', []));
   let idx = Math.min(Number(store.get(key + ':idx', 0)) || 0, steps.length - 1);
-  const amsNote = s.printerId === 'H2S' ? `<p class="note">${icon('inventory')} ${esc(t(s.useAms ? 'guideWithAms' : 'guideNoAms'))}</p>` : '';
+  const amsNote = s.printerId === 'H2S' ? `<p class="note">${icon('inventory')} ${esc(t(s.useAms ? 'guideWithAms' : 'guideNoAms'))}</p>${s.useHt ? `<p class="note">${icon('local_fire_department')} ${esc(t('guideHt'))} <a href="${AMS_HT.wikiUrl}/manual/unboxing-and-setup" target="_blank" rel="noopener">wiki.bambulab.com</a></p>` : ''}` : '';
 
   root.innerHTML = `
   ${pageHead(esc(L(g.title)), `${esc(g.source)} · <a href="${g.video}" target="_blank" rel="noopener">${icon('play_circle')} ${esc(t('watchVideo'))}</a>`)}
@@ -850,8 +864,9 @@ function addSpool(sp) {
   saveSpools(list);
 }
 const kbIdForSpool = (sp) => mapDbMaterial({ type: sp.type, name: sp.name, tags: sp.tags || [], shoreA: sp.shoreA });
-const dryText = (d, acc) => {
+const dryText = (d, acc, useHt = false) => {
   if (!d) return t('dryNotInTable');
+  if (useHt && d.amsHt) return `${t('dryAmsHt')} ${d.amsHt.t} °C / ${d.amsHt.h} h${d.amsHt.partial ? ' ⚠' : ''}`;
   const a = acc?.id === 'AMS_2_PRO' ? `${t('dryAms2')} ${d.ams2pro.t} °C / ${d.ams2pro.h} h${d.ams2pro.partial ? ' ⚠' : ''}` : `${t('dryOven')} ${d.oven.t} °C / ${d.oven.h} h`;
   return a;
 };
@@ -922,11 +937,12 @@ function toolDrying(el) {
   el.innerHTML = `<section class="card">
     <h2 class="title-medium">${icon('local_fire_department')} ${esc(t('dryTitle'))}</h2>
     <p class="note">${esc(t('dryIntro'))}</p>
-    <div class="banner">${icon('print')}<span><strong>${esc(t('dryForSetup'))}:</strong> ${esc(acc?.id === 'AMS_2_PRO' ? 'AMS 2 Pro – max. 65 °C' : acc?.id === 'AMS_LITE' ? t('dryAmsLite') : '')} ${esc(enclosed ? '' : t('dryBedA1'))}</span></div>
+    <div class="banner">${icon('print')}<span><strong>${esc(t('dryForSetup'))}:</strong> ${esc([acc?.id === 'AMS_2_PRO' ? 'AMS 2 Pro – max. 65 °C' : acc?.id === 'AMS_LITE' ? t('dryAmsLite') : '', s.useHt ? 'AMS HT – max. 85 °C' : ''].filter(Boolean).join(' · '))} ${esc(enclosed ? '' : t('dryBedA1'))}</span></div>
+    ${s.useHt ? `<p class="banner">${icon('power')}<span>${esc(t('htDryHow'))}</span></p>` : ''}
     <div class="table-wrap"><table class="dry-table">
       <thead><tr><th>${esc(t('material'))}</th><th></th><th>${esc(t('dryAms2'))}</th><th>${esc(t('dryAmsHt'))}</th><th>${esc(t('dryOven'))}</th>${enclosed ? `<th>${esc(t('dryBed'))}</th>` : ''}</tr></thead>
       <tbody>${rows.map(({ m, d }) => `<tr class="${m.id === state.materialId ? 'hl' : ''}"><th>${esc(m.name)}</th>${d
-        ? `<td><span class="chip small ${d.need === 'required' ? 'compat error' : 'compat warning'}">${esc(t('dryNeed_' + d.need))}</span></td><td class="${acc?.id === 'AMS_2_PRO' ? 'hl-col' : ''}">${cell(d.ams2pro)}</td><td>${cell(d.amsHt)}</td><td>${cell(d.oven)}</td>${enclosed ? `<td>${cell(d.heatbed)}</td>` : ''}`
+        ? `<td><span class="chip small ${d.need === 'required' ? 'compat error' : 'compat warning'}">${esc(t('dryNeed_' + d.need))}</span></td><td class="${acc?.id === 'AMS_2_PRO' ? 'hl-col' : ''}">${cell(d.ams2pro)}</td><td class="${s.useHt ? 'hl-col' : ''}">${cell(d.amsHt)}</td><td>${cell(d.oven)}</td>${enclosed ? `<td>${cell(d.heatbed)}</td>` : ''}`
         : `<td colspan="${enclosed ? 5 : 4}" class="muted">${esc(t('dryNotInTable'))}</td>`}</tr>`).join('')}</tbody>
     </table></div>
     <p class="note"><a href="${DRYING_SOURCE}" target="_blank" rel="noopener">${esc(t('drySource'))}</a></p></section>`;
@@ -967,7 +983,7 @@ function toolSpools(el) {
         <strong>${esc(s.name || kb?.name || s.type)}</strong>
         <div class="chip-row tight"><span class="chip small">${esc(kb?.name || s.type || '?')}</span>${pct != null && pct < 15 ? `<span class="chip small compat warning">${esc(t('spoolLow'))}</span>` : ''}${s.dried ? `<span class="chip small">${icon('local_fire_department')}${fmtDate(s.dried)}</span>` : ''}</div>
         ${pct != null ? `<div class="gauge ${pct < 15 ? 'warn' : 'good'}"><div class="gauge-bar" style="width:${pct}%"></div></div><div class="gauge-legend"><strong>${s.remaining ?? s.weight} g</strong><span>${s.weight} g</span></div>` : ''}
-        ${d ? `<p class="note">${esc(t('spoolDryInfo', { info: dryText(d, setup().useAms ? setup().accessory : null) }))}</p>` : ''}
+        ${d ? `<p class="note">${esc(t('spoolDryInfo', { info: dryText(d, setup().useAms ? setup().accessory : null, setup().useHt) }))}</p>` : ''}
         <div class="actions">
           <label class="text-field mini"><input type="text" inputmode="decimal" placeholder=" " data-use="${s.id}"><span>${esc(t('spoolUse'))}</span></label>
           <button class="btn text small" data-dried="${s.id}">${icon('local_fire_department')}${esc(t('spoolMarkDried'))}</button>
@@ -1516,8 +1532,8 @@ function viewStudio(root) {
 // ---------- Údržba ----------
 function viewMaintenance(root) {
   const s = setup();
-  const mine = [s.printerId, ...(s.useAms ? [s.accessory.id] : [])];
-  const devices = [...mine, ...['H2S', 'AMS_2_PRO', 'A1', 'AMS_LITE'].filter((k) => !mine.includes(k))];
+  const mine = [s.printerId, ...(s.useAms ? [s.accessory.id] : []), ...(s.useHt ? ['AMS_HT'] : [])];
+  const devices = [...mine, ...['H2S', 'AMS_2_PRO', 'AMS_HT', 'A1', 'AMS_LITE'].filter((k) => !mine.includes(k))];
   const inSetup = (k) => mine.includes(k);
   let cur = store.get('maintDev', devices[0]);
   if (!MAINTENANCE_DEVICES[cur]) cur = devices[0];
@@ -1615,10 +1631,14 @@ function renderDeviceMenu() {
     <p class="label-medium muted">${esc(t('accessorySection'))}</p>
     <label class="menu-item"><span class="avatar"><img src="${acc.img}" alt=""></span><span><strong>${esc(acc.name)}</strong><small>${esc(t('useAccessory', { acc: acc.name }))}</small></span>
       <span class="switch compact"><input type="checkbox" id="mAms" ${setup().useAms ? 'checked' : ''}><span class="track"><span class="thumb"></span></span></span></label>
+    ${htCompatible(state.printerId) ? `<label class="menu-item"><span class="avatar"><img src="${AMS_HT.img}" alt=""></span><span><strong>AMS HT</strong><small>${esc(t('useAccessory', { acc: 'AMS HT' }))}</small></span>
+      <span class="switch compact"><input type="checkbox" id="mHt" ${setup().useHt ? 'checked' : ''}><span class="track"><span class="thumb"></span></span></span></label>` : ''}
     <div class="menu-divider"></div>
     <a class="menu-item link" href="#home">${icon('info')}<span>${esc(t('deviceDetails'))}</span></a>`;
   $$('[data-mprinter]', menu).forEach((b) => b.onclick = () => { setPrinter(b.dataset.mprinter); renderShell(); renderDeviceMenu(); });
   $('#mAms', menu).onchange = (e) => { setAms(e.target.checked); renderShell(); renderDeviceMenu(); };
+  const mHt = $('#mHt', menu);
+  if (mHt) mHt.onchange = (e) => { setHt(e.target.checked); renderShell(); renderDeviceMenu(); };
 }
 function toggleMenu(open) {
   const menu = $('#deviceMenu');
@@ -1644,7 +1664,7 @@ function renderShell() {
   ab.setAttribute('aria-label', `${t('accountTitle')}: ${spaceLabel()}`);
   ab.classList.toggle('work', session?.mode === 'work');
   $('#appTitle').textContent = t('appTitle');
-  $('#printerBtn').innerHTML = `<span class="avatar"><img src="${s.printerImg}" alt=""></span><span class="pill-text"><strong>${esc(state.printerId)}</strong>${s.useAms ? `<small>+ ${esc(s.accessoryName)}</small>` : ''}</span>${icon('expand_more')}`;
+  $('#printerBtn').innerHTML = `<span class="avatar"><img src="${s.printerImg}" alt=""></span><span class="pill-text"><strong>${esc(state.printerId)}</strong>${s.extrasLabel ? `<small>+ ${esc(s.extrasLabel)}</small>` : ''}</span>${icon('expand_more')}`;
   $('#printerBtn').setAttribute('aria-label', t('deviceMenu'));
   $('#lang').textContent = getLang() === 'sk' ? 'EN' : 'SK';
   $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version"><a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${icon('new_releases')} v${VERSION} · Changelog</a> · <a href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a> · <button class="btn text small" id="updBtn" type="button">${icon('system_update')}${esc(t('updateCheck'))}</button></p>`;

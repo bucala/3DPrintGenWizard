@@ -354,6 +354,7 @@ output { display: block; margin-top: 4px; }
 .setup-stage { position: relative; height: 220px; border-radius: var(--shape-xl); background: radial-gradient(circle at 50% 30%, var(--stage-a), var(--stage-b) 75%); display: grid; place-items: center; overflow: hidden; }
 .setup-stage::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: 7%; height: 6%; border-radius: 50%; background: rgb(0 0 0 / .18); filter: blur(8px); }
 .setup-stage img { position: relative; z-index: 1; max-height: 82%; max-width: 80%; object-fit: contain; }
+.setup-stage img.stage-extra { position: absolute; z-index: 2; right: 6%; bottom: 8%; max-height: 34%; max-width: 30%; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .18)); }
 .device-pick { display: grid; gap: 16px; margin-bottom: 16px; }
 @media (min-width: 900px) { .device-pick { grid-template-columns: 2fr 1fr; } }
 .device-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
@@ -367,7 +368,8 @@ output { display: block; margin-top: 4px; }
 .device-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .device-text small { font-size: 12px; opacity: .85; }
 .device-card.accessory .switch { margin-left: auto; }
-.segmented.small span { height: 32px; padding: 0 12px; font-size: 13px; }
+.segmented.small span { height: 32px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+.card-head:has(.segmented.small) { flex-wrap: wrap; }
 .segmented.small { margin: 0; }
 .spec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .spec-group { background: var(--md-surface-c-lowest); border-radius: var(--shape-m); padding: 12px 14px; }
