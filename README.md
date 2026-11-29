@@ -9,7 +9,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 
 [![Live demo](https://img.shields.io/badge/▶_Spustiť_online-3dprintgenwizard.workers.dev-00AE42?style=for-the-badge&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 
-[![Verzia](https://img.shields.io/badge/verzia-1.7.0-107C41?style=flat-square)](CHANGELOG.md)
+[![Verzia](https://img.shields.io/badge/verzia-1.8.0-107C41?style=flat-square)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-E05735?style=flat-square)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosting-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 [![Fluent 2](https://img.shields.io/badge/UI-Fluent%202%20%2F%20Microsoft%20365-107C41?style=flat-square)](docs/DESIGN_SYSTEM.md)
@@ -34,7 +34,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 | ✅ | **Živá validácia** | Používa tvoje **kalibrované profily** (max. objemová rýchlosť, teplota). |
 | ✅ | **Limity a pravidlá** | Slidery pre teploty, výšku vrstvy, šírku čiary a rýchlosť. Kontroluje limity tlačiarne, objemový prietok (s meračom), tlačový objem, trysky a pravidlá **AMS 2 Pro** (zakázané TPU ≤ 95A, TPE, PET-CF a CF/GF; PVA/BVOH len suché; rozmery cievok) aj **AMS HT** (plné sušenie do 85 °C pre PA, PC, ABS…, bypass výstup pre TPU a CF/GF). |
 | 📖 | **Obrázkové návody** | Krokový sprievodca **H2S** (19 krokov, s AMS 2 Pro 26) a **A1** (19 krokov) s ilustráciami, náhľadmi, uloženým postupom a ovládaním šípkami. |
-| 🧵 | **Databáza filamentov** | Zabudovaná celá databáza [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-database): **144 značiek, 16 539 materiálov**. Vyhľadávanie, filtre a kompatibilita s vybranou tlačiarňou; tlačidlo „Použiť vo validácii“ prenesie teploty výrobcu. |
+| 🧵 | **Databáza filamentov** | Zabudovaná celá databáza [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-database): **144 značiek, 16 539 materiálov**. Ku každému filamentu **parametre tlače pre H2S aj A1** (teploty, podložky, komora, max. objemová rýchlosť, prietok, ventilátor, ideálne sušenie) s **označením zdroja**: výrobca, oficiálny preset Bambu Studio, generický profil pre typ alebo **komunita** (OrcaSlicer, SpoolmanDB). Teplota trysky je dostupná pri 94 % filamentov, sušenie pri 97 %. Filter „Len oficiálne parametre“. |
 | 🎯 | **Kalibrácia → Bambu Studio** | 5-krokový postup pre filament (teplota, prietok, Pressure Advance, max. objemová rýchlosť, retrakcia) s odporúčanými rozsahmi testov. Kalibrácia podľa **trysky 0,2–0,8 mm**, hotový **projekt .3mf** na presnú kalibráciu prietoku a **export presetu filamentu (.json)** – oba **overené v skutočnom Bambu Studio 2.9.2** (126/126 kombinácií). |
 | 🧰 | **Nástroje** | Kalkulačka ceny tlače, sušenie podľa oficiálnej tabuľky Bambu Lab (AMS 2 Pro, AMS HT, rúra, podložka), **sklad cievok s NFC (OpenPrintTag)**, záloha a **šifrovaná synchronizácia** medzi zariadeniami. |
 | 📲 | **Offline aplikácia** | Inštalácia na plochu telefónu (PWA), funguje aj bez internetu. |
@@ -42,6 +42,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 | 🖥️ | **Bambu Studio** | Priame odkazy na oficiálnu wiki (kalibrácie, nastavenia, riešenie problémov), pracovný postup a Bambu Handy. |
 | 📚 | **Slovník** | 69 vlastných pojmov v 7 kategóriách, slovensky aj anglicky, s vyhľadávaním. |
 | 🛠️ | **Údržba** | Plány pre **H2S**, **AMS 2 Pro**, **AMS HT**, **A1** a **AMS lite** podľa oficiálnej wiki; počítadlo cievok a hodín, stav „na rade / čoskoro / v poriadku“. |
+| 👥 | **Komunitné nastavenia a profily** | Pre H2S aj A1: odporúčané nastavenia tlačiarne s citovaným zdrojom (testy CNC Kitchen, Ellis’ Print Tuning Guide, SparkLab, fórum Bambu Lab) a **komunitné tlačové profily pre Bambu Studio** na stiahnutie (pevnosť, vysoké modely na A1) – dedia z oficiálneho profilu a sú overené slicovaním v Bambu Studio 2.9.2. |
 | 🔍 | **Príkazová paleta** | **Ctrl/⌘ + K** alebo „/“ – rýchly prechod na stránky, materiály, problémy a pojmy, prepnutie tlačiarne, AMS, AMS HT, témy a jazyka. |
 | 🛡️ | **Bezpečnosť** | Prísna CSP, ochrana pred CSRF, limity pokusov o prihlásenie (e-mail aj IP), HttpOnly `__Host-` cookie, ošetrenie údajov zdieľaných v tíme. Audit a testy: [`docs/SECURITY.md`](docs/SECURITY.md). |
 | 🌗 | **Fluent 2 (Microsoft 365)** | Moderné UI podľa Microsoft 365 UI Kit: navigačný rail / spodná lišta, svetlý aj tmavý režim, SK/EN jedným klikom, **príkazová paleta Ctrl/⌘ + K**. Pravidlá v [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md). |
@@ -55,7 +56,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
   </tr>
   <tr>
     <td><img src="docs/screenshots/guides.webp" alt="Návod"><br><sub><b>Obrázkový návod</b> – kroky s ilustráciami a postupom</sub></td>
-    <td><img src="docs/screenshots/materials.webp" alt="Databáza filamentov"><br><sub><b>Databáza filamentov</b> – 16 539 materiálov a kompatibilita</sub></td>
+    <td><img src="docs/screenshots/materials.webp" alt="Databáza filamentov"><br><sub><b>Databáza filamentov</b> – 16 539 materiálov, parametre pre H2S/A1 so zdrojom</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/troubleshoot.webp" alt="Problémy"><br><sub><b>Problémy</b> – prehľad chýb tlače</sub></td>
@@ -245,7 +246,7 @@ Aplikácia je navrhnutá tak, aby po prvom načítaní takmer nezaťažovala Clo
 
 ## 📝 Verzie a changelog
 
-Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.7.0** sa zobrazuje v pätičke aplikácie.
+Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.8.0** sa zobrazuje v pätičke aplikácie.
 
 ```bash
 # 1. zmeny zapisuj do sekcie [Unreleased] v CHANGELOG.md
@@ -311,6 +312,11 @@ python3 scripts/build_openprinttag.py /tmp/opt data/openprinttag.json
 
 - **Špecifikácie:** oficiálna dokumentácia a Quick Start Guide Bambu Lab, [wiki.bambulab.com](https://wiki.bambulab.com).
 - **Databáza materiálov:** [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-database) © 2025 Prusa Research a.s., licencia MIT (`data/OPENPRINTTAG-LICENSE.txt`).
+- **Parametre tlače k filamentom** (`data/filament-profiles.json`, `scripts/build_filament_profiles.py`) – preberajú sa len číselné parametre s uvedením zdroja:
+  - *oficiálne:* systémové presety [Bambu Studio](https://github.com/bambulab/BambuStudio/tree/master/resources/profiles/BBL/filament) 2.9.2 (Bambu Lab a výrobcovia, ktorých presety sú v Bambu Studio),
+  - *komunita:* [OrcaSlicer – OrcaFilamentLibrary](https://github.com/SoftFever/OrcaSlicer/tree/main/resources/profiles/OrcaFilamentLibrary) a [SpoolmanDB](https://github.com/Donkie/SpoolmanDB) (MIT),
+  - *sušenie:* údaje výrobcu z OpenPrintTag, inak oficiálna tabuľka Bambu Lab podľa typu materiálu.
+- **Komunitné odporúčania** (`js/community.js`): [CNC Kitchen](https://www.cnckitchen.com/blog), [Ellis’ Print Tuning Guide](https://ellis3dp.com/Print-Tuning-Guide/), [SparkLab UNBC](https://sparklab.unbc.ca/?p=672), [fórum Bambu Lab](https://forum.bambulab.com) – každé odporúčanie v aplikácii odkazuje na konkrétny článok; profily nie sú oficiálnymi profilmi týchto autorov.
 - **Ďalšie databázy (iba odkazy):** [FilamentDB](https://filamentdb.app/#explorer) · [Filament Cheat Sheet](https://filamentcheatsheet.com/database/) · [3D Filament Profiles](https://3dfilamentprofiles.com/).
 - **Kalibračné rozsahy:** VYTISKNUTO.
 - **Ilustrácie** tlačiarní a krokov návodov pochádzajú z Quick Start Guide Bambu Lab (© Bambu Lab) a slúžia na osobné použitie s vlastnou tlačiarňou.
@@ -326,4 +332,4 @@ Run `npm start` locally, `npm test` for tests and `npm run deploy` to deploy.
 
 </details>
 
-<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.7.0</a></sub></div>
+<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.8.0</a></sub></div>

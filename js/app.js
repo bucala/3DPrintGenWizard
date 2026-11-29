@@ -14,6 +14,8 @@ import { VERSION, REPO_URL } from './version.js';
 import { DRYING_SOURCE, dryingFor } from './drying.js';
 import { costEstimate, gramsFromLength, maintenanceStatus, newSyncCode, validCode, normalizeCode, syncId, encryptJson, decryptJson } from './tools.js';
 import { nfcSupported, scanNfc } from './nfc.js';
+import { profilesFor, recommend } from './filament-profiles.js';
+import { PRINTER_TIPS, PROCESS_PROFILES, COMMUNITY_SOURCES, COMMUNITY_LINKS, buildProcessPreset } from './community.js';
 import { deriveAuthKey, api, PERSONAL_KEYS, PERSONAL_PREFIXES, SHARED_KEYS, isPersonalKey, readCollections, writeCollections, diffCollections, applyRemote, personalOverrides, effectiveSettings } from './account.js';
 
 // ---------- Pomocné funkcie ----------
@@ -617,9 +619,10 @@ function viewGuides(root) {
 let DB = null;
 async function loadDb() {
   if (DB) return DB;
-  const res = await fetch('data/openprinttag.json');
+  const [res, pres] = await Promise.all([fetch('data/openprinttag.json'), fetch('data/filament-profiles.json').catch(() => null)]);
   if (!res.ok) throw new Error(res.status);
   const raw = await res.json();
+  const profData = pres?.ok ? await pres.json() : null;
   const ix = Object.fromEntries(raw.fields.map((f, i) => [f, i]));
   DB = {
     meta: raw,
@@ -637,8 +640,30 @@ async function loadDb() {
     }),
   };
   DB.types = [...new Set(DB.items.map((m) => m.type))].sort();
+  DB.prof = profData;
   return DB;
 }
+// Odporúčané parametre (s označením zdroja) pre položku databázy a zvolenú tlačiareň – počíta sa až pri zobrazení.
+function recFor(m, printerId = state.printerId) {
+  m.rec ||= {};
+  if (!m.rec[printerId]) {
+    m.kbId ??= mapDbMaterial(m);
+    m.src ??= profilesFor(m, DB?.prof);
+    m.rec[printerId] = recommend(m, m.src, printerId, m.kbId ? dryingFor(m.kbId) : null);
+  }
+  return m.rec[printerId];
+}
+const OFFICIAL_KINDS = ['maker', 'official'];
+function srcBadge(v, short = false) {
+  if (!v) return '';
+  const k = v.kind;
+  const cls = OFFICIAL_KINDS.includes(k) ? 'official' : k === 'community' ? 'community' : 'typical';
+  const ic = cls === 'official' ? 'verified' : cls === 'community' ? 'groups' : 'category';
+  const title = `${t('src_' + k)} – ${v.from}`;
+  return short ? `<span class="src-dot ${cls}" role="img" title="${esc(title)}" aria-label="${esc(title)}">${icon(ic)}</span>`
+    : `<span class="src-badge ${cls}" title="${esc(v.from)}">${icon(ic)}${esc(t('src_' + k))}</span>`;
+}
+const fmtRange = (r, u) => (r ? `${r[0]}${r[1] != null && r[1] !== r[0] ? `–${r[1]}` : ''} ${u}` : '—');
 const range = (a, b, u) => (a || b ? `${a ?? '?'}${b && b !== a ? `–${b}` : ''} ${u}` : '—');
 const mid5 = (a, b, fb) => (a && b ? Math.round((a + b) / 10) * 5 : a || b || fb);
 
@@ -654,8 +679,10 @@ function viewMaterials(root) {
     <div class="chip-row">
       <label class="chip filter"><input type="checkbox" id="fCompat" ${f.compat ? 'checked' : ''}>${icon('check')}${esc(t('onlyCompatible'))} · ${esc(setupLabel())}</label>
       ${s.useAms ? `<label class="chip filter"><input type="checkbox" id="fAms" ${f.ams ? 'checked' : ''}>${icon('check')}${esc(t('onlyAmsOk'))}</label>` : ''}
+      <label class="chip filter"><input type="checkbox" id="fOfficial" ${f.official ? 'checked' : ''}>${icon('check')}${esc(t('onlyOfficial'))}</label>
     </div>
   </div>
+  <p class="src-legend note">${esc(t('srcLegend'))} ${srcBadge({ kind: 'maker', from: 'OpenPrintTag' })} ${srcBadge({ kind: 'official', from: 'Bambu Studio' })} ${srcBadge({ kind: 'generic', from: 'Bambu Studio' })} ${srcBadge({ kind: 'community', from: 'OrcaSlicer / SpoolmanDB' })}</p>
   <p id="dbMeta" class="muted">${esc(t('dbLoading'))}</p>
   <div id="dbList" class="mat-grid"></div>
   <div class="center"><button class="btn tonal" id="dbMore" hidden>${esc(t('showMore'))}</button></div>
@@ -680,12 +707,13 @@ function viewMaterials(root) {
   }).catch(() => { $('#dbMeta', root).textContent = t('dbError'); });
 
   function apply() {
-    Object.assign(f, { q: $('#q', root).value.trim(), brand: $('#fBrand', root).value, type: $('#fType', root).value, compat: $('#fCompat', root).checked, ams: Boolean($('#fAms', root)?.checked) });
+    Object.assign(f, { q: $('#q', root).value.trim(), brand: $('#fBrand', root).value, type: $('#fType', root).value, compat: $('#fCompat', root).checked, ams: Boolean($('#fAms', root)?.checked), official: $('#fOfficial', root).checked });
     store.setJson('dbFilter', f);
     const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
     filtered = DB.items.filter((m) => (!f.brand || m.brandSlug === f.brand) && (!f.type || m.type === f.type) && words.every((w) => m.search.includes(w)));
     if (f.compat) filtered = filtered.filter((m) => dbCompatibility(m, s).status !== 'error');
     if (f.ams && s.useAms) filtered = filtered.filter((m) => dbCompatibility(m, s, { useAms: true }).status === 'ok');
+    if (f.official) filtered = filtered.filter((m) => OFFICIAL_KINDS.includes(recFor(m).nozzle?.kind));
     limit = 60;
     $('#dbMeta', root).textContent = `${num(filtered.length, 0)} ${t('resultsCount')} · ${DB.brands.length} ${t('brandsCount')} · ${num(DB.items.length, 0)} ${t('materialsCount')} · ${t('dbUpdated')}: ${(DB.meta.lastModified || '').slice(0, 10)}`;
     draw();
@@ -693,6 +721,7 @@ function viewMaterials(root) {
   function draw() {
     list.innerHTML = filtered.slice(0, limit).map((m, i) => {
       const c = dbCompatibility(m, s);
+      const r = recFor(m);
       const photo = m.photo ? `https://files.openprinttag.org/${[m.brandSlug, m.slug, m.photo].map((x) => encodeURIComponent(x)).join('/')}` : '';
       return `<article class="mat-card" data-i="${i}">
         <div class="mat-visual" style="--swatch:${safeColor(m.color)}">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" data-hide-on-error>` : ''}</div>
@@ -701,9 +730,9 @@ function viewMaterials(root) {
           <h3 class="title-small">${esc(m.name)}</h3>
           <div class="chip-row tight"><span class="chip small">${esc(m.type)}</span><span class="chip small compat ${c.status}">${icon(c.status === 'ok' ? 'check' : c.status === 'warning' ? 'warning' : 'block')}${esc(t('compat_' + c.status))}</span></div>
           <dl class="mat-specs">
-            <dt>${icon('device_thermostat')}</dt><dd>${range(m.tMin, m.tMax, '°C')}</dd>
-            <dt>${icon('heat')}</dt><dd>${range(m.bMin, m.bMax, '°C')}</dd>
-            ${m.dryT ? `<dt>${icon('air')}</dt><dd>${m.dryT} °C${m.dryH ? ` / ${num(m.dryH, 1)} h` : ''}</dd>` : ''}
+            <dt>${icon('device_thermostat')}</dt><dd>${fmtRange(r.nozzle?.value, '°C')} ${srcBadge(r.nozzle, true)}</dd>
+            <dt>${icon('heat')}</dt><dd>${fmtRange(r.bed?.value, '°C')} ${srcBadge(r.bed, true)}</dd>
+            ${r.dry ? `<dt>${icon('local_fire_department')}</dt><dd>${esc(t('dryShort'))} ${r.dry.value.t} °C${r.dry.value.h ? ` / ${r.dry.value.h} h` : ''} ${srcBadge(r.dry, true)}</dd>` : ''}
           </dl>
         </div>
         <div class="mat-detail" hidden></div>
@@ -725,7 +754,30 @@ function viewMaterials(root) {
       m.shoreA ? `${t('hardness')}: ${m.shoreA}A` : m.shoreD ? `${t('hardness')}: ${m.shoreD}D` : '',
       m.diam ? `⌀ ${m.diam.map((x) => num(x, 2)).join(' / ')} mm` : '',
     ].filter(Boolean);
+    const r = recFor(m);
+    const row = (label, val, v) => (v ? `<tr><th scope="row">${esc(label)}</th><td>${val}</td><td>${srcBadge(v)}</td></tr>` : '');
+    const plates = r.plates ? Object.entries(r.plates.value).map(([k, x]) => `${esc(t('plate_' + k))} ${x} °C`).join(' · ') : '';
+    const dry = r.dry?.value;
+    const dryVal = !dry ? '' : dry.ams2pro
+      ? [[s.useHt ? 'AMS HT' : '', dry.amsHt], ['AMS 2 Pro', dry.ams2pro], [t('dryOven'), { t: dry.t, h: dry.h }], [s.useHt ? '' : 'AMS HT', dry.amsHt]]
+        .filter(([l]) => l).map(([l, v]) => `${esc(l)}: ${v.t} °C / ${v.h} h${v.partial ? ' ⚠' : ''}`).join('<br>')
+      : `${dry.t} °C${dry.h ? ` / ${dry.h} h` : ''}`;
+    const params = `<table class="param-table"><caption>${esc(t('paramsFor', { printer: s.printerId }))}</caption><tbody>
+      ${row(t('pNozzleRange'), fmtRange(r.nozzle?.value, '°C'), r.nozzle)}
+      ${row(t('pNozzle'), r.temp ? `${r.temp.value} °C` : '', r.temp)}
+      ${row(t('pBed'), fmtRange(r.bed?.value, '°C'), r.bed)}
+      ${row(t('pPlates'), plates, r.plates)}
+      ${row(t('chamberShort'), fmtRange(r.chamber?.value, '°C'), r.chamber)}
+      ${row(t('pMvs'), r.mvs ? `${r.mvs.value} mm³/s` : '', r.mvs)}
+      ${row(t('pFlow'), r.flow ? num(r.flow.value, 3) : '', r.flow)}
+      ${row(t('pFan'), r.fan ? fmtRange(r.fan.value, '%') : '', r.fan)}
+      ${row(t('pSoft'), r.soft ? `${r.soft.value} °C` : '', r.soft)}
+      ${row(t('density'), r.density ? `${num(r.density.value, 2)} g/cm³` : '', r.density)}
+      ${row(t('pDry'), dryVal, r.dry)}
+    </tbody></table>
+    ${!OFFICIAL_KINDS.includes(r.nozzle?.kind) ? `<p class="banner warn">${icon('groups')}<span>${esc(t('noOfficialNote'))}</span></p>` : ''}`;
     det.innerHTML = `
+      ${params}
       ${extra.length ? `<p class="body-small">${extra.map(esc).join(' · ')}</p>` : ''}
       ${m.tags.length ? `<div class="chip-row tight">${m.tags.map((x) => `<span class="chip small">${esc(x.replace(/_/g, ' '))}</span>`).join('')}</div>` : ''}
       ${c.issues.length ? `<ul class="issues compact">${c.issues.map((i) => `<li class="issue ${i.level}">${esc(issueText(i))}</li>`).join('')}</ul>` : ''}
@@ -741,7 +793,8 @@ function viewMaterials(root) {
     const use = $('[data-use]', det);
     if (use) use.onclick = () => {
       setMaterial(c.kbId);
-      state.wizard = { ...wizardDefaults(), nozzleTempC: mid5(m.tMin, m.tMax, (kb.nozzle[0] + kb.nozzle[1]) / 2), bedTempC: mid5(m.bMin, m.bMax, (kb.bed[0] + kb.bed[1]) / 2) };
+      const rn = r.nozzle?.value; const rb = r.bed?.value;
+      state.wizard = { ...wizardDefaults(), nozzleTempC: r.temp?.value || mid5(rn?.[0], rn?.[1], (kb.nozzle[0] + kb.nozzle[1]) / 2), bedTempC: mid5(rb?.[0], rb?.[1], (kb.bed[0] + kb.bed[1]) / 2) };
       state.prefillNote = t('appliedFromDb', { name: `${m.brand} ${m.name}` });
       location.hash = '#wizard';
     };
@@ -749,8 +802,9 @@ function viewMaterials(root) {
     if (pb) pb.onclick = () => {
       const name = m.name.toLowerCase().startsWith(m.brand.toLowerCase()) ? m.name : `${m.brand} ${m.name}`;
       const preset = buildStudioPreset({ printerId: s.printerId, materialId: c.kbId, nozzle: state.nozzle, name, vendor: m.brand,
-        results: { temp: m.tMin || m.tMax ? mid5(m.tMin, m.tMax, null) : null }, bedTemp: m.bMin || m.bMax ? mid5(m.bMin, m.bMax, null) : null, appVersion: VERSION });
-      preset.filament_notes += `\nOpenPrintTag: ${m.brandSlug}/${m.slug}`;
+        results: { temp: r.temp?.value || (r.nozzle ? mid5(r.nozzle.value[0], r.nozzle.value[1], null) : null), flow: r.flow?.kind === 'official' ? r.flow.value : null, mvs: r.mvs?.kind === 'official' ? r.mvs.value : null },
+        bedTemp: r.bed ? mid5(r.bed.value[0], r.bed.value[1], null) : null, appVersion: VERSION });
+      preset.filament_notes += `\nOpenPrintTag: ${m.brandSlug}/${m.slug}` + (r.nozzle ? `\n${t('src_' + r.nozzle.kind)}: ${r.nozzle.from}` : '');
       download(`${preset.name.replace(/[^\w.-]+/g, '_')}.json`, JSON.stringify(preset, null, 4), 'application/json');
       snackbar(t('presetDownloaded', { menu: L(STUDIO.menu.import) }));
     };
@@ -769,7 +823,7 @@ function viewMaterials(root) {
   });
   let timer;
   $('#q', root).addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => DB && apply(), 200); });
-  for (const id of ['#fBrand', '#fType', '#fCompat', '#fAms']) $(id, root)?.addEventListener('change', () => DB && apply());
+  for (const id of ['#fBrand', '#fType', '#fCompat', '#fAms', '#fOfficial']) $(id, root)?.addEventListener('change', () => DB && apply());
   $('#dbMore', root).addEventListener('click', () => { limit += 60; draw(); });
 }
 
@@ -1527,11 +1581,51 @@ function viewStudio(root) {
     </section>
     ${STUDIO.sections.map((sec) => `<section class="card"><h2 class="title-medium">${icon(sec.icon)} ${esc(L(sec.title))}</h2><ul class="link-list">${sec.links.map(([ti, u]) => lk(ti, u)).join('')}</ul></section>`).join('')}
     <section class="card"><h2 class="title-medium">${icon('smartphone')} ${esc(t('handyTitle'))}</h2><ul class="link-list">${STUDIO.handy.map(([ti, u]) => lk(ti, u)).join('')}</ul></section>
-  </div>`;
+  </div>
+  ${communityHtml()}`;
+  bindCommunity(root);
   $$('[data-step]', root).forEach((b) => b.onclick = () => {
     const key = `calDraft:${state.printerId}:${nozzleKey(state.nozzle)}:${state.materialId}`;
     store.setJson(key, { ...store.json(key, {}), open: b.dataset.step });
     location.hash = '#calibration';
+  });
+}
+
+// ---------- Komunitné nastavenia a tlačové profily ----------
+function communityHtml() {
+  const pid = state.printerId;
+  const srcLinks = (ids) => ids.map((id) => COMMUNITY_SOURCES[id]).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.label)}</a>`).join(' · ');
+  const tips = PRINTER_TIPS.filter((x) => x.printers.includes(pid));
+  const profs = PROCESS_PROFILES.filter((x) => x.printers.includes(pid));
+  const links = COMMUNITY_LINKS[pid] || [];
+  return `<section class="card" id="community">
+    <div class="card-head"><h2 class="title-large">${icon('groups')} ${esc(t('commTitle', { printer: `Bambu Lab ${pid}` }))}</h2>${srcBadge({ kind: 'community', from: t('commTitle', { printer: pid }) })}</div>
+    <p class="banner warn">${icon('info')}<span>${esc(t('commDisclaimer'))}</span></p>
+    <h3 class="title-medium">${icon('settings_suggest')} ${esc(t('commSettings'))}</h3>
+    <div class="comm-grid">${tips.map((x) => `<article class="comm-card">
+      <h4 class="title-small">${icon(x.icon)} ${esc(L(x.title))}</h4>
+      <p class="body-small">${esc(L(x.why))}</p>
+      ${x.settings.length ? `<table class="param-table compact"><tbody>${x.settings.map(([path, param, val]) => `<tr><th scope="row">${esc(L(path))}<br><code>${esc(param)}</code></th><td>${esc(L(val))}</td></tr>`).join('')}</tbody></table>` : ''}
+      <p class="note">${icon('link')} ${srcLinks(x.sources)}</p></article>`).join('')}</div>
+    <h3 class="title-medium">${icon('upload_file')} ${esc(t('commProfiles'))}</h3>
+    <div class="comm-grid">${profs.map((x) => `<article class="comm-card">
+      <h4 class="title-small">${esc(L(x.name))}</h4>
+      <p class="body-small">${esc(L(x.desc))}</p>
+      <p class="note">${esc(t('commBase', { base: `${x.base} @BBL ${pid}` }))}</p>
+      <table class="param-table compact"><tbody>${Object.entries({ ...x.set, ...x.vec }).map(([k, v]) => `<tr><th scope="row"><code>${esc(k)}</code></th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
+      <div class="actions"><button class="btn filled small" data-proc="${esc(x.id)}">${icon('download')}${esc(t('commDownload'))}</button></div>
+      <p class="note">${icon('link')} ${srcLinks(x.sources)}</p></article>`).join('')}</div>
+    <p class="note">${icon('verified')} ${esc(t('commVerified'))}</p>
+    ${links.length ? `<h3 class="title-medium">${icon('travel_explore')} ${esc(t('commMore'))}</h3><ul class="link-list">${links.map((id) => `<li><a href="${esc(COMMUNITY_SOURCES[id].url)}" target="_blank" rel="noopener noreferrer">${esc(COMMUNITY_SOURCES[id].label)}</a> ${srcBadge({ kind: 'community', from: 'MakerWorld' })}</li>`).join('')}</ul><p class="note">${esc(t('commMoreNote'))}</p>` : ''}
+  </section>`;
+}
+function bindCommunity(root) {
+  $$('[data-proc]', root).forEach((b) => b.onclick = () => {
+    const p = PROCESS_PROFILES.find((x) => x.id === b.dataset.proc);
+    const preset = buildProcessPreset(p, state.printerId, getLang(), VERSION);
+    const file = preset.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.@()-]+/g, '_');
+    download(`${file}.json`, JSON.stringify(preset, null, 4), 'application/json');
+    snackbar(t('presetDownloaded', { menu: L(STUDIO.menu.import) }));
   });
 }
 
@@ -1639,6 +1733,7 @@ function commandList() {
     { group: t('cmdActions'), icon: 'inventory', label: t('cmdToggle', { acc: acc.name }), run: () => { setAms(!state.useAms); renderShell(); snackbar(`Bambu Lab ${setupLabel()}`); } },
     ...(htCompatible(state.printerId) ? [{ group: t('cmdActions'), icon: 'local_fire_department', label: t('cmdToggle', { acc: 'AMS HT' }), run: () => { setHt(!state.useHt); renderShell(); snackbar(`Bambu Lab ${setupLabel()}`); } }] : []),
     { group: t('cmdActions'), icon: 'system_update', label: t('updateCheck'), run: () => checkForUpdate() },
+    { top: true, group: t('cmdPages'), icon: 'groups', label: t('commTitle', { printer: state.printerId }), run: () => { go('#studio'); setTimeout(() => $('#community')?.scrollIntoView({ behavior: 'smooth' }), 80); } },
   );
   for (const m of MATERIALS) cmds.push({ group: t('cmdMaterials'), icon: 'texture', label: m.name, hint: t('navWizard'), run: () => { setMaterial(m.id); state.wizard = null; go('#wizard'); } });
   for (const p of PROBLEMS) cmds.push({ group: t('navTroubleshoot'), icon: 'healing', label: L(p.title), hint: L(p.symptom), run: () => { store.set('tsOpen', p.id); go('#troubleshoot'); } });

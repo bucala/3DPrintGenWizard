@@ -7,6 +7,17 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-29
+
+### Pridané
+- **Parametre tlače k filamentom v databáze** pre H2S aj A1 (tryska 0,4 mm): rozsah a odporúčaná teplota trysky, podložka a teploty podľa typu podložky, komora, max. objemová rýchlosť, prietok, ventilátor, teplota mäknutia, hustota a **ideálne sušenie** (rúra, AMS 2 Pro, AMS HT).
+- Každá hodnota má **označený zdroj**: *Výrobca* (OpenPrintTag), *Bambu Studio* (oficiálny preset produktu – Bambu Lab, Polymaker, Overture, eSUN), *Bambu Studio – typ* (generický profil), *Komunita* (OrcaSlicer, SpoolmanDB) alebo *Bambu Lab – typ* (tabuľka sušenia). Pri filamentoch bez oficiálnych údajov upozornenie, aby ich používateľ overil kalibráciou.
+- Pokrytie: teplota trysky pri 94 % filamentov (predtým 53 %), sušenie pri 97 % (predtým 21 %), oficiálny preset Bambu Studio pre 537 produktov; filter „Len oficiálne parametre“.
+- Export presetu z databázy používa oficiálne hodnoty (teplota, prietok, max. objemová rýchlosť) a v poznámke uvádza zdroj; „Použiť vo validácii“ preberá odporúčanú teplotu.
+- **Komunitné nastavenia a profily** (stránka Bambu Studio, príkazová paleta): odporúčania pre H2S a A1 s citovaným zdrojom – pevnosť (testy CNC Kitchen), ABS/ASA/PC v komore H2S, chladenie PETG/PCTG, vysoké modely na A1 (SparkLab, fórum Bambu Lab), poradie kalibrácie (Ellis’ Print Tuning Guide).
+- **Komunitné tlačové profily pre Bambu Studio** na stiahnutie: „Pevnosť – viac stien a širšie dráhy“ (H2S, A1) a „Vysoké modely – nižšie zrýchlenie“ (A1). Dedia z oficiálneho „0.20mm Standard“ a sú overené slicovaním v Bambu Studio 2.9.2.
+- Skript `scripts/build_filament_profiles.py` a testy `tests/filament-profiles.test.js`.
+
 ### Dokumentácia
 - README: nové snímky obrazovky vo vzhľade Fluent 2 (vrátane AMS HT, príkazovej palety, tmavého režimu a sušenia), odznaky bezpečnosti a prístupnosti, nové funkcie a aktualizovaná štruktúra projektu.
 
@@ -162,7 +173,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.5.0...v1.6.0

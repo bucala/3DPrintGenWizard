@@ -324,3 +324,27 @@ input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.1); }
 }
 .device-text small { opacity: 1; color: var(--fl-fg2); }
 .device-text small.muted { color: var(--fl-fg3); }
+
+/* ---------- Zdroj parametrov (oficiálne / komunita) ---------- */
+.src-badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--fl-radius-m); font-size: 11px; line-height: 16px; font-weight: 600; white-space: nowrap; border: 1px solid; vertical-align: middle; }
+.src-badge .ms { font-size: 14px; }
+.src-badge.official { background: var(--fl-success-bg); color: var(--fl-success-fg); border-color: var(--fl-success-stroke); }
+.src-badge.community { background: var(--fl-warning-bg); color: var(--fl-warning-fg); border-color: var(--fl-warning-stroke); }
+.src-badge.typical { background: var(--fl-bg3); color: var(--fl-fg2); border-color: var(--fl-stroke2); }
+.src-dot { display: inline-grid; place-items: center; vertical-align: -3px; margin-left: 2px; }
+.src-dot .ms { font-size: 15px; }
+.src-dot.official { color: var(--fl-success-fg); }
+.src-dot.community { color: var(--fl-warning-icon); }
+.src-dot.typical { color: var(--fl-fg3); }
+.src-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.param-table { width: 100%; border-collapse: collapse; margin: 4px 0 12px; font-size: 13px; }
+.param-table caption { text-align: left; font-weight: 600; font-size: 14px; padding-bottom: 6px; }
+.param-table th, .param-table td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--fl-stroke3); vertical-align: top; }
+.param-table th { color: var(--fl-fg3); font-weight: 400; width: 40%; }
+.param-table td:last-child { text-align: right; }
+.param-table.compact td:last-child { text-align: left; font-weight: 600; }
+.param-table code { font-size: 11px; color: var(--fl-fg3); }
+.comm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin-bottom: 16px; }
+.comm-card { background: var(--fl-bg2); border: 1px solid var(--fl-stroke2); border-radius: var(--fl-radius-xl); padding: 14px 16px; }
+.comm-card .title-small { display: flex; align-items: center; gap: 8px; margin-top: 0; }
+.comm-card .title-small .ms { color: var(--fl-brand-fg1); }
