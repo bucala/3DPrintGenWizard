@@ -9,7 +9,6 @@ export const PRINTERS = {
     id: 'H2S',
     name: 'Bambu Lab H2S',
     models: ['PF003-S', 'PF003-L'],
-    variants: ['standard', 'amsCombo', 'laser'],
     buildVolumeMm: [340, 320, 340],
     maxNozzleTempC: 350,
     maxBedTempC: 120,
@@ -23,17 +22,13 @@ export const PRINTERS = {
     wifiBands: ['2.4GHz', '5GHz'],
     maxPowerW220V: 2050,
     supportsAms2Pro: true,
-    maintenanceUrl: 'https://bambulab.com/support/maintenance',
-    laserUrls: {
-      installation: 'https://wiki.bambulab.com/en/h2s/manual/laser-module-lnstallation-guide',
-      upgrade: 'https://wiki.bambulab.com/en/h2s/manual/laser-upgrade-kit',
-    },
+    accessory: 'AMS_2_PRO',
+    maintenanceUrl: 'https://wiki.bambulab.com/en/h2s/maintenance/period-maintenance',
   },
   A1: {
     id: 'A1',
     name: 'Bambu Lab A1',
     models: ['PF002-A'],
-    variants: ['standard'],
     buildVolumeMm: [256, 256, 256],
     maxNozzleTempC: 300,
     maxBedTempC: 100,
@@ -49,12 +44,18 @@ export const PRINTERS = {
     clearanceMm: { front: 90, rear: 198 },
     // AMS 2 Pro nie je v znalostnej báze uvedený ako príslušenstvo pre A1 (A1 používa AMS lite).
     supportsAms2Pro: false,
+    accessory: 'AMS_LITE',
     maintenanceUrl: 'https://wiki.bambulab.com/en/a1/maintenance/basic-maintenance',
   },
 };
 
 export const AMS_2_PRO = {
+  id: 'AMS_2_PRO',
+  name: 'AMS 2 Pro',
   model: 'SA007',
+  compatiblePrinters: ['H2S'],
+  img: 'assets/printers/ams2pro.png',
+  maintenanceUrl: 'https://wiki.bambulab.com/en/ams/maintenance/basic-maintenance',
   slots: 4,
   maxDryingTempC: 65,
   spoolWidthMm: [50, 68],
@@ -63,12 +64,62 @@ export const AMS_2_PRO = {
   rfid: true,
 };
 
+// AMS lite – vybavenie pre A1 (Bambu Lab Wiki: AMS lite FAQ, Introduction, Basic maintenance).
+export const AMS_LITE = {
+  id: 'AMS_LITE',
+  name: 'AMS lite',
+  model: '',
+  compatiblePrinters: ['A1'],
+  img: 'assets/printers/ams-lite.svg',
+  maintenanceUrl: 'https://wiki.bambulab.com/en/ams-lite/maintenance/basic-maintenance',
+  slots: 4,
+  maxDryingTempC: null,
+  spoolWidthMm: [40, 68],
+  spoolInnerDiameterMm: [53, 58],
+  filamentDiameterMm: 1.75,
+  rfid: true,
+};
+
+export const ACCESSORIES = { AMS_2_PRO, AMS_LITE };
+
+// AMS HT – jednoslotová vyhrievaná jednotka (sušenie do 85 °C), primárne doplnok k H2S popri AMS 2 Pro.
+// Zdroj: eu.store.bambulab.com/products/ams-ht (špecifikácie, FAQ), wiki.bambulab.com/en/ams-ht.
+// Sušenie vyžaduje vlastný napájací kábel A zároveň pripojenie 6-pin káblom k zapnutej tlačiarni – bez tlačiarne nesuší.
+// K A1 sa dá pripojiť len cez A1 Series AMS Hub (SA013) a nekombinuje sa s AMS lite – v aplikácii je preto len pre H2S.
+export const AMS_HT = {
+  id: 'AMS_HT',
+  name: 'AMS HT',
+  model: '',
+  compatiblePrinters: ['H2S'],
+  img: 'assets/printers/ams-ht.png',
+  wikiUrl: 'https://wiki.bambulab.com/en/ams-ht',
+  storeUrl: 'https://eu.store.bambulab.com/products/ams-ht',
+  maintenanceUrl: 'https://wiki.bambulab.com/en/ams-ht',
+  slots: 1,
+  maxDryingTempC: 85,
+  spoolWidthMm: [50, 68],
+  spoolDiameterMm: [197, 202],
+  filamentDiameterMm: 1.75,
+  rfid: true,
+  averagePowerW: 150,
+  dimensionsMm: [114, 280, 245],
+  weightKg: 1.21,
+  dryingNeedsPrinter: true,
+};
+/** AMS HT je k dispozícii pre danú tlačiareň. */
+export const htCompatible = (printerId) => AMS_HT.compatiblePrinters.includes(printerId);
+/** Systém AMS kompatibilný s tlačiarňou (H2S → AMS 2 Pro, A1 → AMS lite). */
+export function getAccessory(printerId) {
+  return Object.values(ACCESSORIES).find((a) => a.compatiblePrinters.includes(printerId)) || null;
+}
+
 // ams:  'ok'        – povolené, AMS 2 Pro ho plne vysuší (65 °C)
 //       'partial'   – povolené, sušenie len čiastočné (odporúčané AMS HT)
 //       'dryFirst'  – povolené iba vysušené (PVA/BVOH)
 //       'forbidden' – zakázané (riziko zaseknutia / poškodenia podávača)
 //       'unlisted'  – nie je v zozname povolených materiálov
 // a1:   'ideal' | 'notRecommended' | 'unlisted'
+// amsLite (doplnené nižšie): 'ok' | 'notRecommended' | 'forbidden'
 export const MATERIALS = [
   { id: 'PLA', name: 'PLA', nozzle: [190, 230], bed: [35, 65], abrasive: false, ams: 'ok', a1: 'ideal' },
   { id: 'PETG', name: 'PETG', nozzle: [230, 260], bed: [60, 80], abrasive: false, ams: 'ok', a1: 'ideal' },
@@ -95,6 +146,17 @@ export const MATERIALS = [
   { id: 'GENERIC_CF_GF', name: 'Iný CF/GF kompozit (Other CF/GF)', nozzle: [240, 300], bed: [60, 100], abrasive: true, ams: 'forbidden', a1: 'notRecommended' },
 ];
 
+// AMS lite: nepoužívať pružné materiály (TPU ≤ 95A, TPE), nasiakavé PVA/BVOH; vláknové kompozity tretích strán sa neodporúčajú
+// (výnimka Bambu PLA-CF). TPU for AMS (≥ 55D) je v poriadku.
+const AMS_LITE_RULES = { TPU: 'forbidden', TPE: 'forbidden', PVA: 'forbidden', BVOH: 'forbidden', PETG_CF: 'notRecommended', PAHT_CF: 'notRecommended', PET_CF: 'notRecommended', PPA_CF: 'notRecommended', PPS_CF: 'notRecommended', GENERIC_CF_GF: 'notRecommended' };
+for (const m of MATERIALS) m.amsLite = AMS_LITE_RULES[m.id] || 'ok';
+
+// AMS HT: automatické podávanie ako AMS 2 Pro; TPE, bežné TPU, PET-CF a ostatné CF/GF len cez zadný bypass výstup (TPU outlet)
+// s ručným zavedením; PVA/BVOH iba suché (AMS HT ich vie pred tlačou vysušiť). Sušenie do 85 °C – PPA/PPS potrebujú viac.
+const AMS_HT_RULES = { TPU: 'bypass', TPE: 'bypass', PET_CF: 'bypass', PPA_CF: 'bypass', PPS_CF: 'bypass', GENERIC_CF_GF: 'bypass', PVA: 'dryFirst', BVOH: 'dryFirst', PPS: 'unlisted' };
+const AMS_HT_PARTIAL_DRY = ['PPA_CF', 'PPS', 'PPS_CF'];
+for (const m of MATERIALS) { m.amsHt = AMS_HT_RULES[m.id] || 'ok'; m.amsHtPartialDry = AMS_HT_PARTIAL_DRY.includes(m.id); }
+
 // Orientačné kalibračné rozsahy pre klasickú trysku 0,4 mm a suchý filament.
 // Zdroj: tabuľky „Pressure Advance“ a „Maximální objemová rychlost“ (VYTISKNUTO.).
 // Slúžia na nastavenie rozsahu testu a kontrolu výsledku – skutočnú hodnotu určí až kalibrácia.
@@ -112,40 +174,10 @@ export const CALIBRATION_ALIASES = { TPU_AMS: 'TPU', PAHT_CF: 'PA' };
 
 export const PREFLIGHT = {
   H2S: ['h2sSafetyKey', 'h2sFoam'],
-  H2S_LASER: ['laserPumpScrew', 'laserHoneycomb', 'laserClearance', 'laserEmergencyStop'],
   A1: ['a1Cable', 'a1Clearance', 'a1Wifi'],
   AMS: ['amsSpoolSize', 'amsDryPva', 'amsNoSoftTpu'],
-};
-
-export const MAINTENANCE = {
-  H2S: [
-    { id: 'h2sOil', interval: 'periodic' },
-    { id: 'h2sGrease', interval: 'periodic' },
-    { id: 'h2sInspect', interval: 'ongoing' },
-  ],
-  A1: [
-    { id: 'a1Fans', interval: 'weekly' },
-    { id: 'a1Hotend', interval: 'monthly' },
-    { id: 'a1Lube', interval: 'quarterly' },
-  ],
-};
-
-export const RESOURCES = {
-  hub: 'https://wiki.bambulab.com/en/studio-handy',
-  studio: {
-    calibrations: ['Flow Rate Calibration', 'Flow Dynamics Calibration', 'Multi-Color Printing', 'Use AMS on Bambu Studio', 'Bambu Studio Multi Plate Printing Guide', 'Multi-device Management'],
-    slicing: ['Setting Guide of Slicing Parameters', 'Auto Cooling in Filament Settings', 'Seam', 'Support settings', 'Brim', 'Object List', 'Auto Circle Holes-contour Compensation', 'Bambu Studio 3mf Compatibility'],
-    troubleshooting: ['Failed to Get Network Plugin', 'Camera Feed Trouble Shooting', 'Bambu Studio login and binding printer troubleshooting', 'Slicing crashed on Windows troubleshooting'],
-  },
-  handy: {
-    guides: ['Bambu Handy Quick Start Guide', 'Printing Tutorial On Bambu Handy'],
-    troubleshooting: ['Bambu Handy cannot connect to the network when using iOS / iPhone'],
-    support: ['Self Service', 'Tech AI', 'Ticket Service'],
-  },
-  suite: {
-    appliesTo: ['H2S_Laser'],
-    guides: ['Bambu Suite Software Operation Manual', 'Introduction of 2D processing type', 'Bambu Suite Processing Parameters Guide', 'Grayscale calibration', 'Batch engraving function', 'Cutting Module Mirror Function', 'Auto thickness measuring', 'Image Capture Feature'],
-  },
+  AMS_LITE: ['amsLiteSpool', 'amsLitePlacement', 'amsLiteNoFlex'],
+  AMS_HT: ['htPower', 'htDesiccant', 'htVents'],
 };
 
 export function getMaterial(id) {
