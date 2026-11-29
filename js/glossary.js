@@ -80,7 +80,6 @@ const G = [
 
   ['bambu', 'Bambu Studio', 'Bambu Studio', 'Oficiálny slicer Bambu Lab – príprava tlače, kalibrácie, správa viacerých tlačiarní.', 'Official Bambu Lab slicer – print prep, calibrations, multi-device management.'],
   ['bambu', 'Bambu Handy', 'Bambu Handy', 'Mobilná aplikácia na spárovanie, vzdialené ovládanie, kameru a diagnostiku.', 'Mobile app for binding, remote control, camera and diagnostics.'],
-  ['bambu', 'Bambu Suite', 'Bambu Suite', 'Softvér na 2D laserové gravírovanie a rezanie (H2S Laser Combo).', 'Software for 2D laser engraving and cutting (H2S Laser Combo).'],
   ['bambu', 'MakerWorld', 'MakerWorld', 'Komunitná knižnica modelov Bambu Lab, často s hotovými profilmi pre konkrétne tlačiarne.', 'Bambu Lab’s model community, often with ready print profiles.'],
   ['bambu', 'Bambu Bus', 'Bambu Bus', 'Komunikačná zbernica medzi tlačiarňou a príslušenstvom (AMS) – 4- alebo 6-pinový kábel.', 'Communication bus between printer and accessories (AMS) – 4- or 6-pin cable.'],
   ['bambu', 'RFID tag cievky', 'RFID spool tag', 'Čip na cievkach Bambu Lab, z ktorého AMS načíta typ, farbu a profil filamentu.', 'Chip on Bambu Lab spools; the AMS reads type, color and profile from it.'],

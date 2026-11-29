@@ -7,6 +7,26 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-29
+
+### Pridané
+- **Kalibračný postup** prepojený s validáciou: 5 krokov (teplota, prietok, Pressure Advance, max. objemová rýchlosť, retrakcia) s odporúčanými rozsahmi testov pre tlačiareň a materiál, menu cestami v Bambu Studio a pomocnými výpočtami.
+- Stiahnutie **STL kocky 20 mm** na presnú kalibráciu prietoku vrátane nastavení slicera.
+- **Export presetu filamentu pre Bambu Studio** (.json, import cez Súbor → Import → Import Configs…), dedí zo systémového profilu Generic @BBL H2S/A1 (formát overený v zdrojoch Bambu Studio 02.09).
+- Uložené kalibračné profily: validácia používa kalibrovanú max. objemovú rýchlosť a teplotu, tlačidlo „Použiť kalibrované hodnoty“.
+- Modul **Bambu Studio**: priame odkazy na oficiálnu wiki (rýchly štart, kalibrácie, nastavenia, riešenie problémov, novinky), pracovný postup s aplikáciou, Bambu Handy.
+- **Kompletné špecifikácie** H2S, A1 a AMS 2 Pro podľa návodov.
+- **Údržba rozdelená na 3 zariadenia** (H2S, AMS 2 Pro, A1) podľa oficiálnej wiki, s intervalmi a záznamom „hotovo dnes“.
+- Menu zostavy v hlavičke (prepínanie tlačiarne a AMS) a nové logo aplikácie.
+
+### Zmenené
+- Tlačiareň a AMS 2 Pro sú oddelené: AMS je vybavenie tlačiarne (len pre H2S); návod zobrazuje kroky AMS iba ak je AMS vo výbave.
+- Menšie obrázky tlačiarní, prepracovaná obrazovka Zariadenia.
+- Kontrola rozmeru modelu funguje aj pri zadaní len jedného rozmeru.
+
+### Odstránené
+- Všetko súvisiace s laserovým modulom (H2S Laser Full Combo, Bambu Suite, laserové kroky a kontroly).
+
 ## [1.0.0] - 2026-11-29
 
 Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
@@ -41,7 +61,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/bucala/3DPrintGenWizard/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/bucala/3DPrintGenWizard/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bucala/3DPrintGenWizard/releases/tag/v0.1.0

@@ -64,7 +64,8 @@ test('hardware limits: temps, speed, flow, nozzle, build volume', () => {
   for (const k of ['nozzleTempOver', 'bedTempOver', 'speedOver', 'nozzleUnsupported', 'modelTooBig']) assert.ok(c.includes(k), k);
   const flow = codes(validateSetup({ printerId: 'A1', materialId: 'PLA', layerHeightMm: 0.28, lineWidthMm: 0.45, speedMmS: 300 }));
   assert.ok(flow.includes('flowOverPrinter'));
-  assert.deepEqual(codes(validateSetup({ printerId: 'H2S', materialId: 'PLA', nozzleTempC: 215, bedTempC: 55, nozzleDiameterMm: 0.4, layerHeightMm: 0.2, lineWidthMm: 0.42, speedMmS: 150, modelSizeMm: [100, 100, 100] })), []);
+  assert.deepEqual(codes(validateSetup({ printerId: 'H2S', materialId: 'PLA', nozzleTempC: 215, bedTempC: 55, nozzleDiameterMm: 0.4, layerHeightMm: 0.2, lineWidthMm: 0.42, speedMmS: 150, modelSizeMm: [100, 100, 100] })), ['notCalibrated']);
+  assert.ok(codes(validateSetup({ printerId: 'A1', materialId: 'PLA', modelSizeMm: [300] })).includes('modelTooBig'));
 });
 
 test('rotating the model to fit (H2S 340 × 320)', () => {
@@ -73,8 +74,9 @@ test('rotating the model to fit (H2S 340 × 320)', () => {
 
 test('pre-flight checklists', () => {
   assert.deepEqual(preflightChecklist({ printerId: 'A1' }), ['a1Cable', 'a1Clearance', 'a1Wifi']);
-  const laser = preflightChecklist({ printerId: 'H2S', variant: 'laser', useAms: true });
-  assert.ok(laser.includes('laserPumpScrew') && laser.includes('amsSpoolSize') && laser.includes('h2sSafetyKey'));
+  const h2s = preflightChecklist({ printerId: 'H2S', useAms: true });
+  assert.ok(h2s.includes('amsSpoolSize') && h2s.includes('h2sSafetyKey'));
+  assert.ok(!preflightChecklist({ printerId: 'A1', useAms: true }).includes('amsSpoolSize'));
 });
 
 test('every message key exists in both languages', () => {

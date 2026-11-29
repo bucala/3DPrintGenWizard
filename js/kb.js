@@ -9,7 +9,6 @@ export const PRINTERS = {
     id: 'H2S',
     name: 'Bambu Lab H2S',
     models: ['PF003-S', 'PF003-L'],
-    variants: ['standard', 'amsCombo', 'laser'],
     buildVolumeMm: [340, 320, 340],
     maxNozzleTempC: 350,
     maxBedTempC: 120,
@@ -23,17 +22,12 @@ export const PRINTERS = {
     wifiBands: ['2.4GHz', '5GHz'],
     maxPowerW220V: 2050,
     supportsAms2Pro: true,
-    maintenanceUrl: 'https://bambulab.com/support/maintenance',
-    laserUrls: {
-      installation: 'https://wiki.bambulab.com/en/h2s/manual/laser-module-lnstallation-guide',
-      upgrade: 'https://wiki.bambulab.com/en/h2s/manual/laser-upgrade-kit',
-    },
+    maintenanceUrl: 'https://wiki.bambulab.com/en/h2s/maintenance/period-maintenance',
   },
   A1: {
     id: 'A1',
     name: 'Bambu Lab A1',
     models: ['PF002-A'],
-    variants: ['standard'],
     buildVolumeMm: [256, 256, 256],
     maxNozzleTempC: 300,
     maxBedTempC: 100,
@@ -54,7 +48,12 @@ export const PRINTERS = {
 };
 
 export const AMS_2_PRO = {
+  id: 'AMS_2_PRO',
+  name: 'AMS 2 Pro',
   model: 'SA007',
+  compatiblePrinters: ['H2S'],
+  img: 'assets/printers/ams2pro.png',
+  maintenanceUrl: 'https://wiki.bambulab.com/en/ams/maintenance/basic-maintenance',
   slots: 4,
   maxDryingTempC: 65,
   spoolWidthMm: [50, 68],
@@ -112,40 +111,8 @@ export const CALIBRATION_ALIASES = { TPU_AMS: 'TPU', PAHT_CF: 'PA' };
 
 export const PREFLIGHT = {
   H2S: ['h2sSafetyKey', 'h2sFoam'],
-  H2S_LASER: ['laserPumpScrew', 'laserHoneycomb', 'laserClearance', 'laserEmergencyStop'],
   A1: ['a1Cable', 'a1Clearance', 'a1Wifi'],
   AMS: ['amsSpoolSize', 'amsDryPva', 'amsNoSoftTpu'],
-};
-
-export const MAINTENANCE = {
-  H2S: [
-    { id: 'h2sOil', interval: 'periodic' },
-    { id: 'h2sGrease', interval: 'periodic' },
-    { id: 'h2sInspect', interval: 'ongoing' },
-  ],
-  A1: [
-    { id: 'a1Fans', interval: 'weekly' },
-    { id: 'a1Hotend', interval: 'monthly' },
-    { id: 'a1Lube', interval: 'quarterly' },
-  ],
-};
-
-export const RESOURCES = {
-  hub: 'https://wiki.bambulab.com/en/studio-handy',
-  studio: {
-    calibrations: ['Flow Rate Calibration', 'Flow Dynamics Calibration', 'Multi-Color Printing', 'Use AMS on Bambu Studio', 'Bambu Studio Multi Plate Printing Guide', 'Multi-device Management'],
-    slicing: ['Setting Guide of Slicing Parameters', 'Auto Cooling in Filament Settings', 'Seam', 'Support settings', 'Brim', 'Object List', 'Auto Circle Holes-contour Compensation', 'Bambu Studio 3mf Compatibility'],
-    troubleshooting: ['Failed to Get Network Plugin', 'Camera Feed Trouble Shooting', 'Bambu Studio login and binding printer troubleshooting', 'Slicing crashed on Windows troubleshooting'],
-  },
-  handy: {
-    guides: ['Bambu Handy Quick Start Guide', 'Printing Tutorial On Bambu Handy'],
-    troubleshooting: ['Bambu Handy cannot connect to the network when using iOS / iPhone'],
-    support: ['Self Service', 'Tech AI', 'Ticket Service'],
-  },
-  suite: {
-    appliesTo: ['H2S_Laser'],
-    guides: ['Bambu Suite Software Operation Manual', 'Introduction of 2D processing type', 'Bambu Suite Processing Parameters Guide', 'Grayscale calibration', 'Batch engraving function', 'Cutting Module Mirror Function', 'Auto thickness measuring', 'Image Capture Feature'],
-  },
 };
 
 export function getMaterial(id) {

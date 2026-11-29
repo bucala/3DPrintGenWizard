@@ -6,7 +6,7 @@
   <title>3D Print Gen Wizard</title>
   <meta name="description" content="Sprievodca 3D tlačou pre Bambu Lab H2S, A1 a AMS 2 Pro">
   <meta name="theme-color" content="#006d32">
-  <link rel="icon" href="assets/printers/h2s-ams.png">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..700&display=swap">
@@ -16,9 +16,9 @@
 </head>
 <body>
   <header class="top-app-bar">
-    <a href="#home" class="brand"><span class="brand-mark" aria-hidden="true"></span><span id="appTitle">3D Print Gen Wizard</span></a>
+    <a href="#home" class="brand"><img src="assets/logo.svg" alt="" class="brand-mark" width="32" height="32"><span id="appTitle">3D Print Gen Wizard</span></a>
     <div class="top-actions">
-      <button id="printerBtn" class="printer-pill" type="button" aria-label="Tlačiareň / Printer"></button>
+      <div class="menu-anchor"><button id="printerBtn" class="printer-pill" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="deviceMenu"></button><div id="deviceMenu" class="menu" role="menu" hidden></div></div>
       <button id="lang" class="icon-btn text-btn" type="button" aria-label="Jazyk / Language">EN</button>
       <button id="theme" class="icon-btn" type="button" aria-label="Tmavý / svetlý režim"></button>
     </div>
