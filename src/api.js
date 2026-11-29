@@ -1,5 +1,7 @@
 // API synchronizácie: ukladá len end-to-end zašifrované dáta (AES-GCM v prehliadači) pod ID = SHA-256 synchronizačného kódu.
 // Server nikdy nevidí kód ani obsah. Binding: env.SYNC (Workers KV).
+import { handleAccounts } from './accounts.js';
+
 const MAX_BYTES = 1024 * 1024;
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
   status,
@@ -8,8 +10,9 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
 
 export async function handleApi(request, env) {
   const url = new URL(request.url);
+  if (/^\/api\/(auth|team|data)(\/|$)/.test(url.pathname)) return handleAccounts(request, env);
   const m = url.pathname.match(/^\/api\/sync\/([0-9a-f]{64})$/);
-  if (url.pathname === '/api/health') return json({ ok: true, sync: Boolean(env.SYNC) });
+  if (url.pathname === '/api/health') return json({ ok: true, sync: Boolean(env.SYNC), accounts: Boolean(env.DB) });
   if (!m) return json({ error: 'not_found' }, 404);
   if (!env.SYNC) return json({ error: 'sync_unavailable' }, 503);
   const key = `sync:${m[1]}`;

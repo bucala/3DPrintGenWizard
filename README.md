@@ -9,7 +9,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 
 [![Live demo](https://img.shields.io/badge/▶_Spustiť_online-3dprintgenwizard.workers.dev-00AE42?style=for-the-badge&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 
-[![Verzia](https://img.shields.io/badge/verzia-1.3.0-006d32?style=flat-square)](CHANGELOG.md)
+[![Verzia](https://img.shields.io/badge/verzia-1.4.0-006d32?style=flat-square)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-E05735?style=flat-square)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosting-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 [![Material Design 3](https://img.shields.io/badge/UI-Material%20Design%203-757575?style=flat-square&logo=materialdesign&logoColor=white)](https://m3.material.io)
@@ -27,6 +27,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 
 | | Modul | Čo robí |
 |:-:|:--|:--|
+| 🔐 | **Prihlásenie a tímy** | E-mail + heslo, režim **Súkromný** (vlastné dáta) alebo **Pracovný** (tím zdieľa profily, cievky a údržbu; nastavenia má každý vlastné oproti tímovým predvoleným). Pozvánky kódom, role, synchronizácia medzi zariadeniami. |
 | 🖨️ | **Zariadenia** | Zostava = tlačiareň (**H2S** alebo **A1**) + vybavenie (**AMS 2 Pro** pre H2S, **AMS lite** pre A1). Kompletné špecifikácie všetkých zariadení, rýchle prepínanie zostavy z hlavičky. |
 | ✅ | **Živá validácia** | Používa tvoje **kalibrované profily** (max. objemová rýchlosť, teplota). |
 | ✅ | **Limity a pravidlá** | Slidery pre teploty, výšku vrstvy, šírku čiary a rýchlosť. Kontroluje limity tlačiarne, objemový prietok (s meračom), tlačový objem, trysky a pravidlá **AMS 2 Pro** (zakázané TPU ≤ 95A, TPE, PET-CF a CF/GF; PVA/BVOH len suché; rozmery cievok). |
@@ -55,6 +56,10 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
   <tr>
     <td><img src="docs/screenshots/troubleshoot.webp" alt="Problémy"><br><sub><b>Problémy</b> – prehľad chýb tlače</sub></td>
     <td><img src="docs/screenshots/troubleshoot-detail.webp" alt="Detail problému"><br><sub><b>Detail</b> – ilustrácia, príčiny a nastavenia v Bambu Studio</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/login.webp" alt="Prihlásenie"><br><sub><b>Prihlásenie</b> – súkromný alebo pracovný režim</sub></td>
+    <td><img src="docs/screenshots/account.webp" alt="Účet a tím"><br><sub><b>Účet a tím</b> – pozvánka, členovia, tímové nastavenia</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/tools.webp" alt="Nástroje"><br><sub><b>Nástroje</b> – kalkulačka ceny tlače</sub></td>
@@ -199,7 +204,7 @@ V repozitári nastav:
 
 ## 📝 Verzie a changelog
 
-Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.3.0** sa zobrazuje v pätičke aplikácie.
+Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.4.0** sa zobrazuje v pätičke aplikácie.
 
 ```bash
 # 1. zmeny zapisuj do sekcie [Unreleased] v CHANGELOG.md
@@ -224,6 +229,24 @@ python3 scripts/build_calibration_3mf.py /var/lib/flatpak/app/com.bambulab.Bambu
 ```
 
 Grafický import (*Súbor → Import → Import Configs…*) používa rovnaký parser konfigurácie.
+
+</details>
+
+## 👥 Účty a režimy
+
+| | Súkromný režim | Pracovný režim |
+|:--|:--|:--|
+| Kalibračné profily, sklad cievok, údržba, počítadlá | len tvoje | **spoločné pre celý tím** |
+| Nastavenia (tlačiareň, AMS, tryska, materiál, jazyk, téma, filtre, kalkulačka, postup v návodoch) | tvoje | **tímové predvolené + tvoje odchýlky** |
+| Prístup | e-mail + heslo | e-mail + heslo, do tímu cez kód pozvánky |
+
+<details>
+<summary><b>Bezpečnosť účtov</b></summary>
+
+- Heslo neopúšťa prehliadač: z hesla a e-mailu sa odvodí kľúč PBKDF2-SHA256 (210 000 iterácií); server uloží len `SHA-256(soľ ‖ kľúč)`.
+- Relácia je náhodný 256-bitový token v cookie `HttpOnly; Secure; SameSite=Lax`, v databáze je len jeho hash; platnosť 30 dní, zmena hesla odhlási ostatné zariadenia.
+- Max. 10 neúspešných prihlásení za 15 minút, kontrola hlavičky `Origin` pri zápisoch.
+- Obnova zabudnutého hesla zatiaľ nie je (aplikácia neposiela e-maily).
 
 </details>
 
@@ -258,4 +281,4 @@ Run `npm start` locally, `npm test` for tests and `npm run deploy` to deploy.
 
 </details>
 
-<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.3.0</a></sub></div>
+<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.4.0</a></sub></div>

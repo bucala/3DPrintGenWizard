@@ -7,6 +7,23 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-29
+
+### Pridané
+- **Prihlásenie do aplikácie e-mailom a heslom** s dvoma režimami:
+  - **Súkromný** – profily, sklad cievok a údržba patria len používateľovi a synchronizujú sa medzi jeho zariadeniami.
+  - **Pracovný** – tím zdieľa kalibračné profily, sklad cievok, údržbu a počítadlá; nastavenia (tlačiareň, AMS, tryska, materiál, jazyk, téma, filtre, kalkulačka…) majú tímové predvolené hodnoty a každý člen si ukladá len vlastné odchýlky („Obnoviť tímové nastavenia“, „Nastaviť moje nastavenia ako predvolené pre tím“).
+- Tímy: vytvorenie, pozvánka kódom, viac tímov na účet, role vlastník / správca / člen, odobratie člena, opustenie tímu.
+- Stránka **Účet a tím**: prepínanie režimu a tímu, zmena mena a hesla, prenesenie dát z režimu bez účtu, odhlásenie, zmazanie účtu.
+- Bezpečnosť: heslo sa na server neposiela (PBKDF2-SHA256, 210 000 iterácií v prehliadači), server ukladá len overovač so soľou; relácie v HttpOnly cookie (hash tokenu v DB), obmedzenie pokusov o prihlásenie, kontrola Origin.
+- Backend na **Cloudflare D1** (`migrations/0001_accounts.sql`, `src/accounts.js`), synchronizácia po položkách s offline frontou.
+- Úložisko v prehliadači oddelené podľa účtu a priestoru – súkromné a tímové dáta sa nemiešajú ani na jednom zariadení.
+- Testy backendu nad skutočnou SQL schémou (node:sqlite) a klientskej synchronizácie; end-to-end scenár s vlastníkom a členom tímu.
+
+### Zmenené
+- Synchronizačný kód v Nástrojoch sa zobrazuje len pri používaní bez účtu.
+- GitHub Actions pred nasadením aplikujú migrácie D1.
+
 ## [1.3.0] - 2026-11-29
 
 ### Pridané
@@ -88,7 +105,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.0.0...v1.1.0

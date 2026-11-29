@@ -14,6 +14,7 @@ import { VERSION, REPO_URL } from './version.js';
 import { DRYING_SOURCE, dryingFor } from './drying.js';
 import { costEstimate, gramsFromLength, maintenanceStatus, newSyncCode, validCode, normalizeCode, syncId, encryptJson, decryptJson } from './tools.js';
 import { nfcSupported, scanNfc } from './nfc.js';
+import { deriveAuthKey, api, PERSONAL_KEYS, PERSONAL_PREFIXES, SHARED_KEYS, isPersonalKey, readCollections, writeCollections, diffCollections, applyRemote, personalOverrides, effectiveSettings } from './account.js';
 
 // ---------- Pomocné funkcie ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -24,11 +25,19 @@ const icon = (name, cls = '') => `<span class="ms ${cls}" aria-hidden="true">${n
 const L = (o) => (o == null ? '' : typeof o === 'string' ? o : o[getLang()] ?? o.sk);
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(getLang() === 'sk' ? 'sk-SK' : 'en-GB') : '');
+// Úložisko je rozdelené podľa účtu a priestoru (prefix NS), aby sa súkromné a tímové dáta nemiešali ani na jednom zariadení.
+let NS = '';
 const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* bez úložiska */ } },
-  json(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  get(k, d) { try { const v = localStorage.getItem(NS + k); return v == null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(NS + k, v); } catch { /* bez úložiska */ } onStoreWrite(k); },
+  json(k, d) { try { return JSON.parse(localStorage.getItem(NS + k)) ?? d; } catch { return d; } },
   setJson(k, v) { this.set(k, JSON.stringify(v)); },
+};
+// Globálne kľúče mimo účtu (relácia, režim bez účtu, jazyk prihlasovacej obrazovky).
+const globalStore = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* */ } },
+  json(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } },
 };
 function download(name, data, type) {
   const blob = data instanceof Blob ? data : new Blob([data], { type });
@@ -54,14 +63,14 @@ const ROUTES = [
 ];
 
 // ---------- Stav ----------
-const state = {
-  printerId: PRINTERS[store.get('printer')] ? store.get('printer') : 'H2S',
-  useAms: store.get('ams', '1') === '1',
-  materialId: getMaterial(store.get('material')) ? store.get('material') : 'PLA',
-  nozzle: Number(store.get('nozzle', '0.4')) || 0.4,
-  wizard: null,
-  prefillNote: '',
-};
+const state = { printerId: 'H2S', useAms: true, materialId: 'PLA', nozzle: 0.4, wizard: null, prefillNote: '' };
+function loadState() {
+  state.printerId = PRINTERS[store.get('printer')] ? store.get('printer') : 'H2S';
+  state.useAms = store.get('ams', '1') === '1';
+  state.materialId = getMaterial(store.get('material')) ? store.get('material') : 'PLA';
+  state.nozzle = Number(store.get('nozzle', '0.4')) || 0.4;
+  state.wizard = null;
+}
 const setup = () => getSetup(state.printerId, state.useAms);
 const printer = () => PRINTERS[state.printerId];
 const setupLabel = () => `${state.printerId}${setup().useAms ? ' · ' + setup().accessoryName : ''}`;
@@ -93,7 +102,12 @@ const BACKUP_KEYS = ['calProfiles', 'maintLog', 'maintCounters', 'spools', 'cost
 function backupData() {
   const data = {};
   for (const k of BACKUP_KEYS) { const v = store.get(k, null); if (v != null) data[k] = v; }
-  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && (k.startsWith('calDraft:') || k.startsWith('guide:'))) data[k] = store.get(k); }
+  for (let i = 0; i < localStorage.length; i++) {
+    const full = localStorage.key(i);
+    if (!full || !full.startsWith(NS)) continue;
+    const k = full.slice(NS.length);
+    if (!k.includes('|') && (k.startsWith('calDraft:') || k.startsWith('guide:'))) data[k] = localStorage.getItem(full);
+  }
   return { app: '3DPrintGenWizard', version: VERSION, exported: new Date().toISOString(), data };
 }
 function restoreBackup(obj) {
@@ -995,6 +1009,15 @@ function toolSpools(el) {
 }
 
 function toolSync(el) {
+  if (session) {
+    el.innerHTML = `<div class="cols"><section class="card"><h2 class="title-medium">${icon('cloud_done')} ${esc(t('syncTitle'))}</h2>
+      <p>${esc(t('syncAccountInfo', { space: spaceLabel() }))}</p>
+      <div class="actions"><a class="btn filled" href="#account">${icon('manage_accounts')}${esc(t('accountTitle'))}</a><button class="btn tonal" id="bkExport2">${icon('download')}${esc(t('backupExport'))}</button>
+      <label class="btn outlined">${icon('upload')}${esc(t('backupImport'))}<input type="file" id="bkImport2" accept="application/json,.json" hidden></label></div></section></div>`;
+    $('#bkExport2', el).onclick = exportBackup;
+    $('#bkImport2', el).onchange = (e) => importBackup(e.target.files[0], () => { pushNow(); toolSync(el); });
+    return;
+  }
   const code = store.get('syncCode', '');
   const last = store.get('syncLast', '');
   el.innerHTML = `<div class="cols">
@@ -1045,6 +1068,376 @@ function toolSync(el) {
       renderShell();
     } catch { snackbar(t('syncError')); }
   });
+}
+
+// ---------- Účet: relácia, synchronizácia, prihlásenie ----------
+let session = null; // { user, mode, space, teams }
+let localMode = false;
+let pushTimer = null;
+let pullTimer = null;
+let applyingRemote = false;
+let syncState = 'idle'; // idle | syncing | ok | offline | error
+
+function setNamespace() { NS = session ? `u:${session.user.id}:${session.space.id}|` : ''; }
+function setSession(me) {
+  session = me;
+  globalStore.set('auth', JSON.stringify(me));
+  globalStore.set('localMode', '');
+  localMode = false;
+  setNamespace();
+}
+function clearSession() {
+  session = null;
+  globalStore.set('auth', '');
+  setNamespace();
+}
+function onStoreWrite(k) {
+  if (!session || applyingRemote) return;
+  if (isPersonalKey(k) || SHARED_KEYS.includes(k)) { clearTimeout(pushTimer); pushTimer = setTimeout(() => pushNow(), 1200); }
+}
+function collectPersonal() {
+  const out = {};
+  for (const k of PERSONAL_KEYS) { const v = store.get(k, null); if (v != null && v !== '') out[k] = v; }
+  for (let i = 0; i < localStorage.length; i++) {
+    const full = localStorage.key(i);
+    if (full && full.startsWith(NS)) { const k = full.slice(NS.length); if (PERSONAL_PREFIXES.some((p) => k.startsWith(p))) out[k] = localStorage.getItem(full); }
+  }
+  return out;
+}
+function setSyncState(s) { syncState = s; const el = $('#syncDot'); if (el) { el.dataset.state = s; el.title = t('sync_' + s); } }
+
+async function pushNow() {
+  if (!session) return;
+  clearTimeout(pushTimer);
+  const cur = readCollections((k) => store.get(k, null));
+  const snap = store.json('sync:snap', {});
+  const items = diffCollections(snap, cur);
+  const mine = personalOverrides(collectPersonal(), store.json('sync:defaults', {}));
+  const body = {};
+  if (items.length) body.items = items;
+  if (JSON.stringify(mine) !== store.get('sync:mine', '{}')) body.settings = mine;
+  if (!Object.keys(body).length) return;
+  setSyncState('syncing');
+  try {
+    const r = await api('/api/data', { method: 'POST', body });
+    if (r.status === 401) return sessionExpired();
+    if (!r.ok) return setSyncState('error');
+    for (const it of items) {
+      snap[it.coll] ||= {};
+      if (it.data == null) delete snap[it.coll][it.key]; else snap[it.coll][it.key] = it.data;
+    }
+    store.setJson('sync:snap', snap);
+    store.set('sync:mine', JSON.stringify(mine));
+    setSyncState('ok');
+  } catch { setSyncState('offline'); }
+}
+
+async function pullNow({ full = false, rerender = true } = {}) {
+  if (!session) return;
+  setSyncState('syncing');
+  try {
+    const since = full ? 0 : Number(store.get('sync:since', '0')) || 0;
+    const r = await api(`/api/data?since=${since}`);
+    if (r.status === 401) return sessionExpired();
+    if (!r.ok) return setSyncState('error');
+    const before = JSON.stringify([readCollections((k) => store.get(k, null)), collectPersonal()]);
+    const { cur, snap } = applyRemote(readCollections((k) => store.get(k, null)), store.json('sync:snap', {}), r.data.items);
+    const { defaults, mine } = r.data.settings;
+    const prevMine = store.json('sync:mine', {});
+    const localPersonal = collectPersonal();
+    applyingRemote = true;
+    try {
+      writeCollections((k, v) => store.set(k, v), cur);
+      store.setJson('sync:snap', snap);
+      // Osobné nastavenia: neodoslané lokálne zmeny ostávajú, inak platí server (predvolené + odchýlky).
+      const localDirty = personalOverrides(localPersonal, store.json('sync:defaults', {}));
+      const pendingKeys = Object.keys(localDirty).filter((k) => JSON.stringify(localDirty[k]) !== JSON.stringify(prevMine[k]));
+      const eff = effectiveSettings(defaults, mine);
+      for (const k of new Set([...Object.keys(eff), ...Object.keys(prevMine)])) {
+        if (pendingKeys.includes(k)) continue;
+        if (k in eff) store.set(k, eff[k]);
+        else if (k in prevMine) { try { localStorage.removeItem(NS + k); } catch { /* */ } }
+      }
+      store.setJson('sync:defaults', defaults);
+      store.set('sync:mine', JSON.stringify(mine));
+      store.set('sync:since', String(r.data.now - 1));
+    } finally { applyingRemote = false; }
+    setSyncState('ok');
+    const changed = before !== JSON.stringify([readCollections((k) => store.get(k, null)), collectPersonal()]);
+    if (changed) {
+      loadState();
+      setLang(store.get('lang', getLang()));
+      applyTheme(store.get('theme', ''));
+      const typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+      if (rerender && !typing && $('#auth').hidden) renderShell();
+    }
+    schedulePushSoon(); // neodoslané lokálne zmeny (ak sú) sa odošlú
+  } catch { setSyncState('offline'); }
+}
+function schedulePushSoon() { clearTimeout(pushTimer); pushTimer = setTimeout(() => pushNow(), 800); }
+function startSyncLoop() {
+  clearInterval(pullTimer);
+  pullTimer = setInterval(() => { if (document.visibilityState === 'visible') pullNow(); }, 60000);
+}
+function sessionExpired() {
+  clearSession();
+  setSyncState('idle');
+  snackbar(t('sessionExpired'));
+  showAuth();
+}
+
+async function bootAuth() {
+  localMode = globalStore.get('localMode', '') === '1';
+  session = globalStore.json('auth', null);
+  setNamespace();
+  if (!session) return;
+  try {
+    const r = await api('/api/auth/me');
+    if (r.ok) setSession(r.data);
+    else if (r.status === 401) clearSession();
+  } catch { setSyncState('offline'); /* offline: pokračuj s uloženou reláciou */ }
+}
+
+async function enterApp({ full = true } = {}) {
+  hideAuth();
+  loadState();
+  setLang(store.get('lang', getLang()));
+  applyTheme(store.get('theme', ''));
+  renderShell();
+  if (session) { await pullNow({ full }); startSyncLoop(); }
+}
+
+// ---------- Prihlasovacia obrazovka ----------
+const authErr = (code) => t('authErr_' + code) !== 'authErr_' + code ? t('authErr_' + code) : t('authErr_generic');
+
+function showAuth(opts = {}) {
+  const el = $('#auth');
+  document.body.classList.add('auth-open');
+  el.hidden = false;
+  const st = { mode: opts.mode || 'private', action: opts.action || 'login', teamChoice: null, need: null, teams: [], ...opts };
+  const draw = () => {
+    const work = st.mode === 'work';
+    const reg = st.action === 'register';
+    el.innerHTML = `
+    <div class="auth-card card" role="dialog" aria-labelledby="authTitle">
+      <div class="auth-top"><img src="assets/logo.svg" alt="" width="48" height="48"><div><h1 id="authTitle" class="headline">${esc(t('appTitle'))}</h1><p class="muted">${esc(t('authSubtitle'))}</p></div>
+        <button class="icon-btn text-btn" id="authLang" type="button">${getLang() === 'sk' ? 'EN' : 'SK'}</button></div>
+      <div class="mode-pick" role="radiogroup" aria-label="${esc(t('authMode'))}">
+        <label class="mode-card ${!work ? 'selected' : ''}"><input type="radio" name="amode" value="private" ${!work ? 'checked' : ''}>${icon('person')}<strong>${esc(t('modePrivate'))}</strong><small>${esc(t('modePrivateDesc'))}</small></label>
+        <label class="mode-card ${work ? 'selected' : ''}"><input type="radio" name="amode" value="work" ${work ? 'checked' : ''}>${icon('groups')}<strong>${esc(t('modeWork'))}</strong><small>${esc(t('modeWorkDesc'))}</small></label>
+      </div>
+      <div class="segmented small auth-tabs" role="radiogroup"><label><input type="radio" name="aact" value="login" ${!reg ? 'checked' : ''}><span>${esc(t('authLogin'))}</span></label><label><input type="radio" name="aact" value="register" ${reg ? 'checked' : ''}><span>${esc(t('authRegister'))}</span></label></div>
+      <form id="authForm" autocomplete="on" novalidate>
+        ${reg ? `<label class="text-field"><input id="aName" name="name" type="text" autocomplete="name" placeholder=" " value="${esc(st.name || '')}"><span>${esc(t('authName'))}</span></label>` : ''}
+        <label class="text-field"><input id="aEmail" name="email" type="email" autocomplete="username" required placeholder=" " value="${esc(st.email || '')}"><span>${esc(t('authEmail'))}</span></label>
+        <label class="text-field"><input id="aPass" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="8" placeholder=" "><span>${esc(t('authPassword'))}</span></label>
+        ${reg ? `<label class="text-field"><input id="aPass2" type="password" autocomplete="new-password" required placeholder=" "><span>${esc(t('authPassword2'))}</span></label>` : ''}
+        ${work && (reg || st.need === 'no_team') ? `
+          <div class="team-pick" role="radiogroup">
+            <label class="check-row"><input type="radio" name="tchoice" value="create" ${st.teamChoice !== 'join' ? 'checked' : ''}> ${esc(t('teamCreate'))}</label>
+            <label class="check-row"><input type="radio" name="tchoice" value="join" ${st.teamChoice === 'join' ? 'checked' : ''}> ${esc(t('teamJoin'))}</label>
+          </div>
+          ${st.teamChoice === 'join'
+            ? `<label class="text-field"><input id="aInvite" type="text" autocapitalize="characters" placeholder=" " value="${esc(st.invite || '')}"><span>${esc(t('teamInvite'))}</span></label>`
+            : `<label class="text-field"><input id="aTeam" type="text" placeholder=" " value="${esc(st.teamName || '')}"><span>${esc(t('teamName'))}</span></label>`}` : ''}
+        ${work && !reg && st.need !== 'no_team' ? `<details class="auth-more"><summary>${esc(t('teamJoinAtLogin'))}</summary><label class="text-field"><input id="aInvite" type="text" autocapitalize="characters" placeholder=" " value="${esc(st.invite || '')}"><span>${esc(t('teamInvite'))}</span></label></details>` : ''}
+        ${st.need === 'choose_team' ? `<p class="label-large">${esc(t('teamChoose'))}</p><div class="team-list">${st.teams.map((tm) => `<button type="button" class="btn tonal" data-team="${tm.id}">${icon('groups')}${esc(tm.name)}</button>`).join('')}</div>` : ''}
+        <p class="auth-error" id="authError" role="alert">${esc(st.error || '')}</p>
+        <button class="btn filled auth-submit" type="submit" ${st.busy ? 'disabled' : ''}>${icon(reg ? 'person_add' : 'login')}${esc(t(reg ? 'authRegister' : 'authLogin'))}${st.busy ? ' …' : ''}</button>
+      </form>
+      <p class="note">${icon('lock')} ${esc(t('authPrivacy'))}</p>
+      <button class="btn text" id="authLocal" type="button">${icon('phonelink_lock')}${esc(t('authLocal'))}</button>
+    </div>`;
+    $$('[name=amode]', el).forEach((r) => r.onchange = () => { keep(); st.mode = r.value; st.need = null; st.error = ''; draw(); });
+    $$('[name=aact]', el).forEach((r) => r.onchange = () => { keep(); st.action = r.value; st.need = null; st.error = ''; draw(); });
+    $$('[name=tchoice]', el).forEach((r) => r.onchange = () => { keep(); st.teamChoice = r.value; draw(); });
+    $('#authLang', el).onclick = () => { keep(); setLang(getLang() === 'sk' ? 'en' : 'sk'); globalStore.set('lang', getLang()); draw(); };
+    $('#authLocal', el).onclick = () => { globalStore.set('localMode', '1'); localMode = true; clearSession(); enterApp(); };
+    $$('[data-team]', el).forEach((b) => b.onclick = () => submit({ spaceId: b.dataset.team }));
+    $('#authForm', el).onsubmit = (e) => { e.preventDefault(); submit(); };
+    $('#aEmail', el)?.focus();
+  };
+  const keep = () => {
+    st.email = $('#aEmail', el)?.value ?? st.email;
+    st.name = $('#aName', el)?.value ?? st.name;
+    st.invite = $('#aInvite', el)?.value ?? st.invite;
+    st.teamName = $('#aTeam', el)?.value ?? st.teamName;
+  };
+  const submit = async (extra = {}) => {
+    keep();
+    const pass = $('#aPass', el)?.value || st.pass || '';
+    const reg = st.action === 'register';
+    const fail = (msg) => { st.error = msg; st.busy = false; st.pass = ''; draw(); };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((st.email || '').trim())) return fail(t('authErr_invalid_email'));
+    if (pass.length < 8) return fail(t('authErr_short_password'));
+    if (reg && pass !== $('#aPass2', el)?.value) return fail(t('authErr_password_mismatch'));
+    st.busy = true; st.error = ''; st.pass = pass; draw();
+    const authKey = await deriveAuthKey(st.email, pass);
+    const body = { email: st.email, authKey, mode: st.mode, name: st.name, ...extra };
+    if (st.mode === 'work' && (reg || st.need === 'no_team')) {
+      if (st.teamChoice === 'join') body.invite = st.invite; else body.createTeam = st.teamName;
+      if (st.teamChoice === 'join' ? !st.invite : !(st.teamName || '').trim()) return fail(t(st.teamChoice === 'join' ? 'authErr_invalid_invite' : 'authErr_team_name_required'));
+    } else if (st.mode === 'work' && st.invite) body.invite = st.invite;
+    let r;
+    try { r = await api(reg ? '/api/auth/register' : '/api/auth/login', { method: 'POST', body }); } catch { return fail(t('authErr_offline')); }
+    if (r.ok) { st.pass = ''; setSession(r.data); snackbar(t('authWelcome', { name: r.data.user.name || r.data.user.email, space: spaceLabel() })); return enterApp(); }
+    if (r.data.error === 'no_team') { st.need = 'no_team'; st.busy = false; st.error = t('authErr_no_team'); return draw(); }
+    if (r.data.error === 'choose_team') { st.need = 'choose_team'; st.teams = r.data.teams; st.busy = false; st.error = ''; return draw(); }
+    fail(authErr(r.data.error));
+  };
+  draw();
+}
+function hideAuth() { const el = $('#auth'); el.hidden = true; el.innerHTML = ''; document.body.classList.remove('auth-open'); }
+const spaceLabel = () => (!session ? t('modeLocal') : session.mode === 'work' ? `${t('modeWork')} · ${session.space.name}` : t('modePrivate'));
+const initials = () => { const n = (session?.user.name || session?.user.email || '?').trim(); return n.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''); };
+
+// ---------- Stránka Účet a tím ----------
+async function viewAccount(root) {
+  if (!session) {
+    root.innerHTML = `${pageHead(esc(t('accountTitle')), esc(t('accountLocalIntro')))}
+      <section class="card"><div class="actions"><button class="btn filled" id="goLogin">${icon('login')}${esc(t('authLogin'))}</button><button class="btn tonal" id="goRegister">${icon('person_add')}${esc(t('authRegister'))}</button></div></section>`;
+    $('#goLogin', root).onclick = () => showAuth({ action: 'login' });
+    $('#goRegister', root).onclick = () => showAuth({ action: 'register' });
+    return;
+  }
+  const s = session;
+  const work = s.mode === 'work';
+  const admin = ['owner', 'admin'].includes(s.space.role);
+  const defaults = store.json('sync:defaults', {});
+  const mine = personalOverrides(collectPersonal(), defaults);
+  const overrideKeys = Object.keys(mine).filter((k) => PERSONAL_KEYS.includes(k));
+  root.innerHTML = `
+  <div class="page-head"><span class="account-avatar large">${esc(initials())}</span><div><h1 class="headline">${esc(s.user.name || s.user.email)}</h1><p class="muted">${esc(s.user.email)} · <span class="chip small mode-chip ${s.mode}">${icon(work ? 'groups' : 'person')}${esc(spaceLabel())}</span></p></div></div>
+  <div class="cols">
+    <section class="card">
+      <h2 class="title-medium">${icon('swap_horiz')} ${esc(t('accountMode'))}</h2>
+      <p>${esc(t(work ? 'accountWorkIntro' : 'accountPrivateIntro'))}</p>
+      <div class="actions">
+        ${work ? `<button class="btn tonal" data-switch="private">${icon('person')}${esc(t('switchToPrivate'))}</button>` : ''}
+        ${(s.teams || []).filter((tm) => !work || tm.id !== s.space.id).map((tm) => `<button class="btn tonal" data-switch="work" data-space="${tm.id}">${icon('groups')}${esc(tm.name)}</button>`).join('')}
+      </div>
+      <form id="newTeam" class="inline-form" autocomplete="off">${textField('ntName', t('teamName'), '', 'inputmode="text"')}<button class="btn outlined" type="submit">${icon('group_add')}${esc(t('teamCreate'))}</button></form>
+      <form id="joinTeam" class="inline-form" autocomplete="off">${textField('jtCode', t('teamInvite'), '', 'inputmode="text" autocapitalize="characters"')}<button class="btn outlined" type="submit">${icon('login')}${esc(t('teamJoin'))}</button></form>
+      <p class="sync-line"><span id="syncDot" class="sync-dot" data-state="${syncState}"></span>${esc(t('syncAuto'))} <button class="btn text small" id="syncNow">${icon('sync')}${esc(t('syncNow'))}</button></p>
+    </section>
+    ${work ? `<section class="card">
+      <h2 class="title-medium">${icon('groups')} ${esc(t('teamTitle'))} · ${esc(s.space.name)}</h2>
+      <p class="note">${esc(t('teamShared'))}</p>
+      ${admin && s.space.inviteCode ? `<p class="label-medium muted">${esc(t('teamInvite'))}</p><div class="sync-code">${esc(s.space.inviteCode)}</div>
+        <div class="actions"><button class="btn text small" id="copyInvite">${icon('content_copy')}${esc(t('copy'))}</button><button class="btn text small" id="newInvite">${icon('autorenew')}${esc(t('teamNewInvite'))}</button></div>` : ''}
+      <ul class="member-list" id="members"><li class="muted">${esc(t('loading'))}</li></ul>
+      ${s.space.role !== 'owner' ? `<button class="btn text" id="leaveTeam">${icon('logout')}${esc(t('teamLeave'))}</button>` : ''}
+    </section>
+    <section class="card">
+      <h2 class="title-medium">${icon('tune')} ${esc(t('teamSettings'))}</h2>
+      <p>${esc(t('teamSettingsIntro'))}</p>
+      <p class="label-medium">${esc(t('myOverrides', { n: overrideKeys.length }))}</p>
+      ${overrideKeys.length ? `<ul class="bullets">${overrideKeys.map((k) => `<li><code>${esc(k)}</code>: ${esc(String(mine[k]).slice(0, 40))} <span class="muted">(${esc(t('teamDefault'))}: ${esc(defaults[k] == null ? '—' : String(defaults[k]).slice(0, 40))})</span></li>`).join('')}</ul>` : ''}
+      <div class="actions">
+        ${overrideKeys.length ? `<button class="btn tonal" id="resetMine">${icon('restart_alt')}${esc(t('resetToTeam'))}</button>` : ''}
+        ${admin ? `<button class="btn outlined" id="setDefaults">${icon('group_work')}${esc(t('setTeamDefaults'))}</button>` : ''}
+      </div>
+    </section>` : ''}
+    <section class="card">
+      <h2 class="title-medium">${icon('badge')} ${esc(t('accountProfile'))}</h2>
+      <form id="profileForm" class="inline-form" autocomplete="off">${textField('pName', t('authName'), s.user.name || '', 'inputmode="text"')}<button class="btn tonal" type="submit">${icon('save')}${esc(t('save'))}</button></form>
+      <h3 class="title-small">${esc(t('changePassword'))}</h3>
+      <form id="pwForm" autocomplete="off">
+        <label class="text-field"><input id="pwOld" type="password" autocomplete="current-password" placeholder=" "><span>${esc(t('passwordOld'))}</span></label>
+        <div class="triple two"><label class="text-field"><input id="pwNew" type="password" autocomplete="new-password" placeholder=" "><span>${esc(t('passwordNew'))}</span></label><label class="text-field"><input id="pwNew2" type="password" autocomplete="new-password" placeholder=" "><span>${esc(t('authPassword2'))}</span></label></div>
+        <button class="btn tonal" type="submit">${icon('key')}${esc(t('changePassword'))}</button>
+      </form>
+      ${hasLocalData() ? `<h3 class="title-small">${esc(t('importLocalTitle'))}</h3><p class="note">${esc(t('importLocalHelp'))}</p><button class="btn outlined" id="importLocal">${icon('drive_file_move')}${esc(t('importLocal'))}</button>` : ''}
+      <div class="actions account-danger">
+        <button class="btn filled" id="logout">${icon('logout')}${esc(t('logout'))}</button>
+        <button class="btn text danger" id="deleteAcc">${icon('delete_forever')}${esc(t('deleteAccount'))}</button>
+      </div>
+    </section>
+  </div>`;
+
+  const doSwitch = async (body) => {
+    const r = await api('/api/auth/switch', { method: 'POST', body });
+    if (!r.ok) return snackbar(authErr(r.data.error));
+    await pushNow();
+    setSession(r.data);
+    snackbar(t('switched', { space: spaceLabel() }));
+    location.hash = '#account';
+    enterApp();
+  };
+  $$('[data-switch]', root).forEach((b) => b.onclick = () => doSwitch({ mode: b.dataset.switch, spaceId: b.dataset.space }));
+  $('#newTeam', root).onsubmit = (e) => { e.preventDefault(); const n = $('#ntName', root).value.trim(); if (n) doSwitch({ mode: 'work', createTeam: n }); };
+  $('#joinTeam', root).onsubmit = (e) => { e.preventDefault(); const c = $('#jtCode', root).value.trim(); if (c) doSwitch({ mode: 'work', invite: c }); };
+  $('#syncNow', root).onclick = async () => { await pushNow(); await pullNow(); snackbar(t('sync_' + syncState)); };
+  $('#profileForm', root).onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $('#pName', root).value.trim();
+    const r = await api('/api/auth/profile', { method: 'POST', body: { name } });
+    if (r.ok) { session.user.name = name; setSession(session); snackbar(t('saved')); renderShell(); }
+  };
+  $('#pwForm', root).onsubmit = async (e) => {
+    e.preventDefault();
+    const o = $('#pwOld', root).value, n = $('#pwNew', root).value;
+    if (n.length < 8) return snackbar(t('authErr_short_password'));
+    if (n !== $('#pwNew2', root).value) return snackbar(t('authErr_password_mismatch'));
+    const r = await api('/api/auth/password', { method: 'POST', body: { oldKey: await deriveAuthKey(s.user.email, o), newKey: await deriveAuthKey(s.user.email, n) } });
+    snackbar(r.ok ? t('passwordChanged') : authErr(r.data.error));
+    if (r.ok) e.target.reset();
+  };
+  $('#importLocal', root)?.addEventListener('click', () => { importLocalData(); snackbar(t('importLocalDone')); pushNow(); renderShell(); });
+  $('#logout', root).onclick = async () => { await pushNow(); try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* */ } clearInterval(pullTimer); clearSession(); location.hash = '#home'; showAuth(); };
+  $('#deleteAcc', root).onclick = async () => {
+    const pw = prompt(t('deleteAccountConfirm'));
+    if (!pw) return;
+    const r = await api('/api/auth/account', { method: 'DELETE', body: { authKey: await deriveAuthKey(s.user.email, pw) } });
+    if (!r.ok) return snackbar(authErr(r.data.error));
+    clearSession(); snackbar(t('accountDeleted')); showAuth();
+  };
+  if (work) {
+    $('#copyInvite', root)?.addEventListener('click', () => navigator.clipboard?.writeText(s.space.inviteCode).then(() => snackbar(t('copied'))));
+    $('#newInvite', root)?.addEventListener('click', async () => { const r = await api('/api/team/invite', { method: 'POST' }); if (r.ok) { session.space.inviteCode = r.data.inviteCode; setSession(session); viewAccount(root); } });
+    $('#leaveTeam', root)?.addEventListener('click', async () => {
+      if (!confirm(t('teamLeaveConfirm', { team: s.space.name }))) return;
+      const r = await api('/api/team/leave', { method: 'POST' });
+      if (r.ok) { clearSession(); snackbar(t('teamLeft')); showAuth({ mode: 'work' }); }
+    });
+    $('#resetMine', root)?.addEventListener('click', () => {
+      applyingRemote = true;
+      try { for (const [k, v] of Object.entries(defaults)) store.set(k, v); for (const k of overrideKeys) if (!(k in defaults)) localStorage.removeItem(NS + k); } finally { applyingRemote = false; }
+      loadState(); pushNow().then(() => { snackbar(t('resetDone')); renderShell(); });
+    });
+    $('#setDefaults', root)?.addEventListener('click', async () => {
+      const cur = collectPersonal();
+      const defs = Object.fromEntries(Object.entries(cur).filter(([k]) => PERSONAL_KEYS.includes(k)));
+      const r = await api('/api/data', { method: 'POST', body: { defaults: defs } });
+      if (!r.ok) return snackbar(authErr(r.data.error));
+      store.setJson('sync:defaults', defs);
+      await pushNow();
+      snackbar(t('teamDefaultsSaved'));
+      viewAccount(root);
+    });
+    api('/api/team/members').then((r) => {
+      const ul = $('#members', root);
+      if (!ul || !r.ok) return;
+      ul.innerHTML = r.data.members.map((m) => `<li><span class="account-avatar">${esc((m.name || m.email)[0].toUpperCase())}</span><div><strong>${esc(m.name || m.email)}</strong><small class="muted">${esc(m.email)} · ${esc(t('role_' + m.role))}</small></div>
+        ${admin && m.role !== 'owner' && m.id !== s.user.id ? `<select data-role="${m.id}" aria-label="${esc(t('role'))}"><option value="member" ${m.role === 'member' ? 'selected' : ''}>${esc(t('role_member'))}</option><option value="admin" ${m.role === 'admin' ? 'selected' : ''}>${esc(t('role_admin'))}</option></select><button class="icon-btn" data-remove="${m.id}" aria-label="${esc(t('teamRemove'))}">${icon('person_remove')}</button>` : ''}</li>`).join('');
+      $$('[data-role]', ul).forEach((sel) => sel.onchange = async () => { const x = await api(`/api/team/members/${sel.dataset.role}`, { method: 'POST', body: { role: sel.value } }); snackbar(x.ok ? t('saved') : authErr(x.data.error)); });
+      $$('[data-remove]', ul).forEach((b) => b.onclick = async () => { if (!confirm(t('teamRemoveConfirm'))) return; const x = await api(`/api/team/members/${b.dataset.remove}`, { method: 'DELETE' }); if (x.ok) viewAccount(root); });
+    });
+  }
+}
+
+// Dáta používané bez účtu (lokálne kľúče bez prefixu) – dajú sa preniesť do účtu.
+const LOCAL_DATA_KEYS = ['calProfiles', 'spools', 'maintLog', 'maintCounters'];
+function hasLocalData() {
+  if (!session) return false;
+  return LOCAL_DATA_KEYS.some((k) => { const v = localStorage.getItem(k); return v && v !== '{}' && v !== '[]'; });
+}
+function importLocalData() {
+  const local = readCollections((k) => localStorage.getItem(k));
+  const cur = readCollections((k) => store.get(k, null));
+  for (const coll of SHARED_KEYS) cur[coll] = { ...(local[coll] || {}), ...(cur[coll] || {}) };
+  writeCollections((k, v) => store.set(k, v), cur);
+  loadState();
 }
 
 // ---------- Bambu Studio ----------
@@ -1200,14 +1593,19 @@ function toggleMenu(open) {
 }
 
 // ---------- Shell ----------
-const VIEWS = { home: viewHome, wizard: viewWizard, calibration: viewCalibration, troubleshoot: viewTroubleshoot, tools: viewTools, guides: viewGuides, materials: viewMaterials, studio: viewStudio, maintenance: viewMaintenance, glossary: viewGlossary };
+const VIEWS = { account: viewAccount, home: viewHome, wizard: viewWizard, calibration: viewCalibration, troubleshoot: viewTroubleshoot, tools: viewTools, guides: viewGuides, materials: viewMaterials, studio: viewStudio, maintenance: viewMaintenance, glossary: viewGlossary };
 const route = () => { const r = location.hash.slice(1); return VIEWS[r] ? r : 'home'; };
 
 function renderShell() {
   const r = route();
   const s = setup();
   document.documentElement.lang = getLang();
-  document.title = `${t('appTitle')} · ${t(ROUTES.find((x) => x.id === r).label)}`;
+  document.title = `${t('appTitle')} · ${r === 'account' ? t('accountTitle') : t(ROUTES.find((x) => x.id === r).label)}`;
+  const ab = $('#accountBtn');
+  ab.innerHTML = session ? `<span class="account-avatar">${esc(initials())}</span><span id="syncDot" class="sync-dot" data-state="${syncState}"></span>` : icon('account_circle');
+  ab.title = `${spaceLabel()}${session ? ' – ' + session.user.email : ''}`;
+  ab.setAttribute('aria-label', `${t('accountTitle')}: ${spaceLabel()}`);
+  ab.classList.toggle('work', session?.mode === 'work');
   $('#appTitle').textContent = t('appTitle');
   $('#printerBtn').innerHTML = `<span class="avatar"><img src="${s.printerImg}" alt=""></span><span class="pill-text"><strong>${esc(state.printerId)}</strong>${s.useAms ? `<small>+ ${esc(s.accessoryName)}</small>` : ''}</span>${icon('expand_more')}`;
   $('#printerBtn').setAttribute('aria-label', t('deviceMenu'));
@@ -1226,21 +1624,29 @@ function applyTheme(th) {
   $('#theme').innerHTML = icon(th === 'dark' ? 'light_mode' : 'dark_mode');
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  setLang(store.get('lang', 'sk'));
+document.addEventListener('DOMContentLoaded', async () => {
+  setLang(globalStore.get('lang', 'sk'));
+  applyTheme(globalStore.get('theme', ''));
+  await bootAuth();
+  loadState();
+  setLang(store.get('lang', globalStore.get('lang', 'sk')));
   applyTheme(store.get('theme', ''));
   window.addEventListener('hashchange', () => { toggleMenu(false); if (route() !== 'wizard') state.prefillNote = ''; renderShell(); window.scrollTo(0, 0); });
-  $('#lang').addEventListener('click', () => { setLang(getLang() === 'sk' ? 'en' : 'sk'); store.set('lang', getLang()); renderShell(); });
+  $('#lang').addEventListener('click', () => { setLang(getLang() === 'sk' ? 'en' : 'sk'); store.set('lang', getLang()); globalStore.set('lang', getLang()); renderShell(); });
+  $('#accountBtn').addEventListener('click', () => { location.hash = '#account'; });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullNow(); else pushNow(); });
+  window.addEventListener('online', () => { pushNow(); pullNow(); });
   $('#theme').addEventListener('click', () => {
     const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
     const th = dark ? 'light' : 'dark';
     store.set('theme', th);
+    globalStore.set('theme', th);
     applyTheme(th);
   });
   $('#printerBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(); });
   document.addEventListener('click', (e) => { if (!$('#deviceMenu').hidden && !e.target.closest('#deviceMenu')) toggleMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMenu(false); });
-  renderShell();
+  if (session || localMode) enterApp(); else showAuth();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').then((reg) => {
       if (!navigator.serviceWorker.controller) {
