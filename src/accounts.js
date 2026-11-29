@@ -101,6 +101,7 @@ const teamsOf = (db, userId) => all(db, "SELECT s.id, s.name, m.role FROM spaces
 async function startSession(db, userId, spaceId, secure) {
   const token = randomHex(32);
   const t = now();
+  await run(db, 'DELETE FROM sessions WHERE user_id = ? AND expires_at < ?', userId, t); // upratanie starých relácií
   await run(db, 'INSERT INTO sessions (token_hash, user_id, space_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', await sha256(enc.encode(token)), userId, spaceId, t, t + SESSION_DAYS * 86400000);
   return cookie('sess', token, SESSION_DAYS * 86400, secure);
 }
@@ -108,7 +109,7 @@ async function startSession(db, userId, spaceId, secure) {
 async function getSession(req, db) {
   const token = readCookie(req, 'sess');
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
-  const s = await one(db, `SELECT s.token_hash, s.user_id, s.space_id, s.expires_at, u.email, u.name AS user_name, sp.type, sp.name AS space_name, sp.invite_code, m.role
+  const s = await one(db, `SELECT s.token_hash, s.user_id, s.space_id, s.expires_at, u.email, u.name AS user_name, sp.type, sp.name AS space_name, sp.invite_code, sp.data_rev, m.role, m.settings_rev
     FROM sessions s JOIN users u ON u.id = s.user_id JOIN spaces sp ON sp.id = s.space_id
     LEFT JOIN members m ON m.space_id = s.space_id AND m.user_id = s.user_id WHERE s.token_hash = ?`, await sha256(enc.encode(token)));
   if (!s || s.expires_at < now() || !s.role) return null; // vypršaná relácia alebo člen bol odobratý
@@ -275,7 +276,7 @@ export async function handleAccounts(req, env) {
         const b = await readJson(req, 4096);
         const name = cleanName(b.name);
         if (!name) return err('team_name_required', 400);
-        await run(db, 'UPDATE spaces SET name = ? WHERE id = ?', name, s.space_id);
+        await run(db, 'UPDATE spaces SET name = ?, data_rev = ? WHERE id = ?', name, now(), s.space_id);
         return json({ ok: true });
       }
       const m = path.match(/^\/api\/team\/members\/([0-9a-f-]{36})$/);
@@ -304,12 +305,16 @@ export async function handleAccounts(req, env) {
     // --- Dáta ---
     if (path === '/api/data' && req.method === 'GET') {
       const since = Math.max(0, Number(url.searchParams.get('since')) || 0);
+      const me = meResponse(s, undefined);
+      // Nič nové od poslednej synchronizácie → odpoveď len z dotazu na reláciu (1 dotaz do D1).
+      if (since && since >= (s.data_rev || 0) && since >= (s.settings_rev || 0)) return json({ now: Math.max(since, s.data_rev || 0, s.settings_rev || 0), unchanged: true, me });
       const items = await all(db, `SELECT i.coll, i.key, i.data, i.updated_at, COALESCE(NULLIF(u.name, ''), u.email) AS by_name
         FROM items i LEFT JOIN users u ON u.id = i.updated_by WHERE i.space_id = ? AND i.updated_at > ? ORDER BY i.updated_at LIMIT 5000`, s.space_id, since);
       const defs = await one(db, "SELECT data, updated_at FROM settings WHERE space_id = ? AND user_id = ''", s.space_id);
       const mine = await one(db, 'SELECT data, updated_at FROM settings WHERE space_id = ? AND user_id = ?', s.space_id, s.user_id);
       return json({
         now: now(),
+        me,
         items: items.map((i) => ({ coll: i.coll, key: i.key, data: i.data == null ? null : JSON.parse(i.data), updatedAt: i.updated_at, by: i.by_name })),
         settings: { defaults: defs ? JSON.parse(defs.data) : {}, mine: mine ? JSON.parse(mine.data) : {}, defaultsUpdatedAt: defs?.updated_at || 0 },
       });
@@ -337,8 +342,14 @@ export async function handleAccounts(req, env) {
         if (d.length > MAX_SETTINGS_BYTES) return err('settings_too_large', 413);
         stmts.push(db.prepare("INSERT OR REPLACE INTO settings (space_id, user_id, data, updated_at) VALUES (?, '', ?, ?)").bind(s.space_id, d, t));
       }
+      const sharedChanged = items.length > 0 || Boolean(b.defaults);
+      if (sharedChanged) stmts.push(db.prepare('UPDATE spaces SET data_rev = ? WHERE id = ?').bind(t, s.space_id));
+      if (b.settings) stmts.push(db.prepare('UPDATE members SET settings_rev = ? WHERE space_id = ? AND user_id = ?').bind(t, s.space_id, s.user_id));
       if (stmts.length) await db.batch(stmts);
-      return json({ ok: true, now: t });
+      // fresh = medzi poslednou synchronizáciou klienta a týmto zápisom nikto iný nič nezmenil → klient nemusí sťahovať.
+      const since = Number(b.since) || 0;
+      const fresh = since > 0 && (s.data_rev || 0) <= since && (s.settings_rev || 0) <= since;
+      return json({ ok: true, now: t, fresh });
     }
     return err('not_found', 404);
   } catch (e) {

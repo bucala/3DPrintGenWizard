@@ -1091,24 +1091,45 @@ function clearSession() {
   globalStore.set('auth', '');
   setNamespace();
 }
+// Politika prevádzky: zdieľané dáta sa odosielajú v dávke 5 s po poslednej zmene, osobné nastavenia po 30 s;
+// pri skrytí aplikácie sa všetko odošle naraz. Sťahovanie: pri otvorení, pri návrate do aplikácie (najskôr po MIN_PULL_*)
+// a v pracovnom režime každých 5 min, kým je aplikácia viditeľná. Server pri nezmenených dátach odpovedá jediným dotazom.
+const SHARED_DEBOUNCE = 5000;
+const PERSONAL_DEBOUNCE = 30000;
+const MIN_PULL_PRIVATE = 10 * 60 * 1000;
+const MIN_PULL_WORK = 2 * 60 * 1000;
+const WORK_POLL = 5 * 60 * 1000;
+let pushDue = 0;
 function onStoreWrite(k) {
   if (!session || applyingRemote) return;
-  if (isPersonalKey(k) || SHARED_KEYS.includes(k)) { clearTimeout(pushTimer); pushTimer = setTimeout(() => pushNow(), 1200); }
+  const delay = SHARED_KEYS.includes(k) ? SHARED_DEBOUNCE : isPersonalKey(k) ? PERSONAL_DEBOUNCE : 0;
+  if (!delay) return;
+  const due = Date.now() + delay;
+  if (pushTimer && pushDue && pushDue <= due) return; // skorší naplánovaný push už beží
+  clearTimeout(pushTimer);
+  pushDue = due;
+  pushTimer = setTimeout(() => pushNow(), delay);
 }
 function collectPersonal() {
   const out = {};
   for (const k of PERSONAL_KEYS) { const v = store.get(k, null); if (v != null && v !== '') out[k] = v; }
   for (let i = 0; i < localStorage.length; i++) {
     const full = localStorage.key(i);
-    if (full && full.startsWith(NS)) { const k = full.slice(NS.length); if (PERSONAL_PREFIXES.some((p) => k.startsWith(p))) out[k] = localStorage.getItem(full); }
+    if (full && full.startsWith(NS)) { const k = full.slice(NS.length); if (isPersonalKey(k)) out[k] = localStorage.getItem(full); }
   }
   return out;
 }
 function setSyncState(s) { syncState = s; const el = $('#syncDot'); if (el) { el.dataset.state = s; el.title = t('sync_' + s); } }
+function refreshSessionFrom(me) {
+  if (!me || !session) return;
+  const teams = session.teams;
+  session = { ...me, teams: me.teams || teams };
+  globalStore.set('auth', JSON.stringify(session));
+}
 
-async function pushNow() {
+async function pushNow({ keepalive = false } = {}) {
   if (!session) return;
-  clearTimeout(pushTimer);
+  clearTimeout(pushTimer); pushTimer = null; pushDue = 0;
   const cur = readCollections((k) => store.get(k, null));
   const snap = store.json('sync:snap', {});
   const items = diffCollections(snap, cur);
@@ -1116,10 +1137,11 @@ async function pushNow() {
   const body = {};
   if (items.length) body.items = items;
   if (JSON.stringify(mine) !== store.get('sync:mine', '{}')) body.settings = mine;
-  if (!Object.keys(body).length) return;
+  if (!Object.keys(body).length) return; // nič nové → žiadna požiadavka
+  body.since = Number(store.get('sync:since', '0')) || 0;
   setSyncState('syncing');
   try {
-    const r = await api('/api/data', { method: 'POST', body });
+    const r = await api('/api/data', { method: 'POST', body, keepalive });
     if (r.status === 401) return sessionExpired();
     if (!r.ok) return setSyncState('error');
     for (const it of items) {
@@ -1128,6 +1150,8 @@ async function pushNow() {
     }
     store.setJson('sync:snap', snap);
     store.set('sync:mine', JSON.stringify(mine));
+    // Nikto iný medzitým nič nezmenil → posuň značku, ďalšie stiahnutie bude „unchanged“.
+    if (r.data.fresh) store.set('sync:since', String(r.data.now));
     setSyncState('ok');
   } catch { setSyncState('offline'); }
 }
@@ -1138,8 +1162,16 @@ async function pullNow({ full = false, rerender = true } = {}) {
   try {
     const since = full ? 0 : Number(store.get('sync:since', '0')) || 0;
     const r = await api(`/api/data?since=${since}`);
+    store.set('sync:lastPull', String(Date.now()));
     if (r.status === 401) return sessionExpired();
     if (!r.ok) return setSyncState('error');
+    refreshSessionFrom(r.data.me);
+    if (r.data.unchanged) {
+      store.set('sync:since', String(r.data.now));
+      setSyncState('ok');
+      if (pushTimer == null && JSON.stringify(personalOverrides(collectPersonal(), store.json('sync:defaults', {}))) !== store.get('sync:mine', '{}')) onStoreWrite('printer');
+      return;
+    }
     const before = JSON.stringify([readCollections((k) => store.get(k, null)), collectPersonal()]);
     const { cur, snap } = applyRemote(readCollections((k) => store.get(k, null)), store.json('sync:snap', {}), r.data.items);
     const { defaults, mine } = r.data.settings;
@@ -1154,7 +1186,7 @@ async function pullNow({ full = false, rerender = true } = {}) {
       const pendingKeys = Object.keys(localDirty).filter((k) => JSON.stringify(localDirty[k]) !== JSON.stringify(prevMine[k]));
       const eff = effectiveSettings(defaults, mine);
       for (const k of new Set([...Object.keys(eff), ...Object.keys(prevMine)])) {
-        if (pendingKeys.includes(k)) continue;
+        if (pendingKeys.includes(k) || !isPersonalKey(k)) continue;
         if (k in eff) store.set(k, eff[k]);
         else if (k in prevMine) { try { localStorage.removeItem(NS + k); } catch { /* */ } }
       }
@@ -1171,13 +1203,18 @@ async function pullNow({ full = false, rerender = true } = {}) {
       const typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
       if (rerender && !typing && $('#auth').hidden) renderShell();
     }
-    schedulePushSoon(); // neodoslané lokálne zmeny (ak sú) sa odošlú
+    // Neodoslané lokálne zmeny (ak sú) sa odošlú podľa bežnej politiky – bez okamžitej požiadavky.
+    if (diffCollections(store.json('sync:snap', {}), readCollections((k) => store.get(k, null))).length) onStoreWrite('spools');
   } catch { setSyncState('offline'); }
 }
-function schedulePushSoon() { clearTimeout(pushTimer); pushTimer = setTimeout(() => pushNow(), 800); }
+function maybePull() {
+  if (!session || !navigator.onLine) return;
+  const min = session.mode === 'work' ? MIN_PULL_WORK : MIN_PULL_PRIVATE;
+  if (Date.now() - (Number(store.get('sync:lastPull', '0')) || 0) >= min) pullNow();
+}
 function startSyncLoop() {
   clearInterval(pullTimer);
-  pullTimer = setInterval(() => { if (document.visibilityState === 'visible') pullNow(); }, 60000);
+  if (session?.mode === 'work') pullTimer = setInterval(() => { if (document.visibilityState === 'visible') pullNow(); }, WORK_POLL);
 }
 function sessionExpired() {
   clearSession();
@@ -1186,25 +1223,21 @@ function sessionExpired() {
   showAuth();
 }
 
+// Pri štarte sa relácia neoveruje samostatnou požiadavkou – overí ju prvé stiahnutie dát (401 → odhlásenie).
 async function bootAuth() {
   localMode = globalStore.get('localMode', '') === '1';
   session = globalStore.json('auth', null);
   setNamespace();
-  if (!session) return;
-  try {
-    const r = await api('/api/auth/me');
-    if (r.ok) setSession(r.data);
-    else if (r.status === 401) clearSession();
-  } catch { setSyncState('offline'); /* offline: pokračuj s uloženou reláciou */ }
 }
 
-async function enterApp({ full = true } = {}) {
+async function enterApp({ full = false } = {}) {
   hideAuth();
   loadState();
   setLang(store.get('lang', getLang()));
   applyTheme(store.get('theme', ''));
   renderShell();
-  if (session) { await pullNow({ full }); startSyncLoop(); }
+  // Po prihlásení plné stiahnutie; pri bežnom otvorení len ak od posledného stiahnutia uplynul interval (inak 0 požiadaviek).
+  if (session) { if (full) await pullNow({ full }); else maybePull(); startSyncLoop(); }
 }
 
 // ---------- Prihlasovacia obrazovka ----------
@@ -1280,7 +1313,7 @@ function showAuth(opts = {}) {
     } else if (st.mode === 'work' && st.invite) body.invite = st.invite;
     let r;
     try { r = await api(reg ? '/api/auth/register' : '/api/auth/login', { method: 'POST', body }); } catch { return fail(t('authErr_offline')); }
-    if (r.ok) { st.pass = ''; setSession(r.data); snackbar(t('authWelcome', { name: r.data.user.name || r.data.user.email, space: spaceLabel() })); return enterApp(); }
+    if (r.ok) { st.pass = ''; setSession(r.data); snackbar(t('authWelcome', { name: r.data.user.name || r.data.user.email, space: spaceLabel() })); return enterApp({ full: true }); }
     if (r.data.error === 'no_team') { st.need = 'no_team'; st.busy = false; st.error = t('authErr_no_team'); return draw(); }
     if (r.data.error === 'choose_team') { st.need = 'choose_team'; st.teams = r.data.teams; st.busy = false; st.error = ''; return draw(); }
     fail(authErr(r.data.error));
@@ -1293,6 +1326,10 @@ const initials = () => { const n = (session?.user.name || session?.user.email ||
 
 // ---------- Stránka Účet a tím ----------
 async function viewAccount(root) {
+  if (session && !viewAccount.loadedTeams) {
+    viewAccount.loadedTeams = true;
+    api('/api/auth/me').then((r) => { if (r.ok) { setSession(r.data); if (route() === 'account') viewAccount(root); } }).catch(() => {});
+  }
   if (!session) {
     root.innerHTML = `${pageHead(esc(t('accountTitle')), esc(t('accountLocalIntro')))}
       <section class="card"><div class="actions"><button class="btn filled" id="goLogin">${icon('login')}${esc(t('authLogin'))}</button><button class="btn tonal" id="goRegister">${icon('person_add')}${esc(t('authRegister'))}</button></div></section>`;
@@ -1362,7 +1399,7 @@ async function viewAccount(root) {
     setSession(r.data);
     snackbar(t('switched', { space: spaceLabel() }));
     location.hash = '#account';
-    enterApp();
+    enterApp({ full: true });
   };
   $$('[data-switch]', root).forEach((b) => b.onclick = () => doSwitch({ mode: b.dataset.switch, spaceId: b.dataset.space }));
   $('#newTeam', root).onsubmit = (e) => { e.preventDefault(); const n = $('#ntName', root).value.trim(); if (n) doSwitch({ mode: 'work', createTeam: n }); };
@@ -1610,7 +1647,8 @@ function renderShell() {
   $('#printerBtn').innerHTML = `<span class="avatar"><img src="${s.printerImg}" alt=""></span><span class="pill-text"><strong>${esc(state.printerId)}</strong>${s.useAms ? `<small>+ ${esc(s.accessoryName)}</small>` : ''}</span>${icon('expand_more')}`;
   $('#printerBtn').setAttribute('aria-label', t('deviceMenu'));
   $('#lang').textContent = getLang() === 'sk' ? 'EN' : 'SK';
-  $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version"><a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${icon('new_releases')} v${VERSION} · Changelog</a> · <a href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a></p>`;
+  $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version"><a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${icon('new_releases')} v${VERSION} · Changelog</a> · <a href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a> · <button class="btn text small" id="updBtn" type="button">${icon('system_update')}${esc(t('updateCheck'))}</button></p>`;
+  $('#updBtn').onclick = checkForUpdate;
   $('#nav').innerHTML = ROUTES.map((x) => `<a href="#${x.id}" class="nav-item ${x.id === r ? 'active' : ''}" ${x.id === r ? 'aria-current="page"' : ''}><span class="nav-ind">${icon(x.icon, x.id === r ? 'fill' : '')}</span><span class="nav-label">${esc(t(x.label))}</span></a>`).join('');
   const main = $('#main');
   main.classList.remove('enter');
@@ -1634,8 +1672,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('hashchange', () => { toggleMenu(false); if (route() !== 'wizard') state.prefillNote = ''; renderShell(); window.scrollTo(0, 0); });
   $('#lang').addEventListener('click', () => { setLang(getLang() === 'sk' ? 'en' : 'sk'); store.set('lang', getLang()); globalStore.set('lang', getLang()); renderShell(); });
   $('#accountBtn').addEventListener('click', () => { location.hash = '#account'; });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullNow(); else pushNow(); });
-  window.addEventListener('online', () => { pushNow(); pullNow(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') maybePull(); else pushNow({ keepalive: true }); });
+  window.addEventListener('pagehide', () => pushNow({ keepalive: true }));
+  window.addEventListener('online', () => { pushNow(); maybePull(); });
   $('#theme').addEventListener('click', () => {
     const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
     const th = dark ? 'light' : 'dark';
@@ -1647,11 +1686,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('click', (e) => { if (!$('#deviceMenu').hidden && !e.target.closest('#deviceMenu')) toggleMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMenu(false); });
   if (session || localMode) enterApp(); else showAuth();
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js').then((reg) => {
-      if (!navigator.serviceWorker.controller) {
-        reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', (e) => { if (e.target.state === 'activated') snackbar(t('offlineReady')); }));
-      }
-    }).catch(() => {});
-  }
+  registerServiceWorker();
 });
+
+// ---------- Service worker: celá aplikácia v cache, nová verzia najviac raz denne alebo na požiadanie ----------
+let swReg = null;
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
+  const firstInstall = !navigator.serviceWorker.controller;
+  // updateViaCache 'all' + Cache-Control max-age=86400 na sw.js → prehliadač kontroluje novú verziu najviac raz za 24 h.
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'all' }).then((reg) => {
+    swReg = reg;
+    reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', (e) => {
+      if (e.target.state === 'activated') snackbar(t(firstInstall ? 'offlineReady' : 'updateReady'));
+    }));
+  }).catch(() => {});
+}
+async function checkForUpdate() {
+  if (!swReg) return snackbar(t('updateNone'));
+  try {
+    await fetch('sw.js', { cache: 'reload' }); // obnoví HTTP cache sw.js (1 malá požiadavka)
+    await swReg.update();
+    snackbar(t(swReg.installing || swReg.waiting ? 'updateDownloading' : 'updateNone'));
+  } catch { snackbar(t('sync_offline')); }
+}

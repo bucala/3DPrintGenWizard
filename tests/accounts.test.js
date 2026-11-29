@@ -15,7 +15,7 @@ function client(env) {
   };
   return { call, get cookie() { return cookie; } };
 }
-const newEnv = () => ({ DB: fakeD1(new URL('../migrations/0001_accounts.sql', import.meta.url)) });
+const newEnv = () => ({ DB: fakeD1(['0001_accounts.sql', '0002_revisions.sql'].map((f) => new URL('../migrations/' + f, import.meta.url))) });
 
 test('private registration, login, me, logout', async () => {
   const env = newEnv();
@@ -123,4 +123,39 @@ test('security: rate limit, origin check, password change', async () => {
   assert.equal((await d.call('POST', '/api/auth/login', { email: 'r@x.sk', authKey: key('c'), mode: 'private' })).status, 200);
   assert.equal((await a.call('DELETE', '/api/auth/account', { authKey: key('c') })).status, 200);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);
+});
+
+test('traffic: unchanged pulls cost one query, own writes stay fresh', async () => {
+  const env = newEnv();
+  const a = client(env);
+  await a.call('POST', '/api/auth/register', { email: 'o@x.sk', authKey: key('a'), mode: 'work', createTeam: 'T' });
+  const first = await a.call('GET', '/api/data?since=0');
+  assert.equal(first.body.me.space.name, 'T');
+  // spočítaj dotazy do DB pri nezmenenom stave
+  let queries = 0;
+  const orig = env.DB.prepare;
+  env.DB.prepare = (sql) => { queries++; return orig(sql); };
+  const same = await a.call('GET', `/api/data?since=${first.body.now}`);
+  assert.equal(same.body.unchanged, true);
+  assert.equal(queries, 1);
+  env.DB.prepare = orig;
+  // vlastný zápis bez cudzích zmien → fresh
+  const w = await a.call('POST', '/api/data', { since: same.body.now, items: [{ coll: 'spools', key: 's1', data: { n: 1 } }] });
+  assert.equal(w.body.fresh, true);
+  assert.equal((await a.call('GET', `/api/data?since=${w.body.now}`)).body.unchanged, true);
+  // cudzí zápis medzi tým → nie fresh a ďalšie stiahnutie vráti zmenu
+  const b = client(env);
+  const inv = (await a.call('GET', '/api/auth/me')).body.space.inviteCode;
+  await b.call('POST', '/api/auth/register', { email: 'b@x.sk', authKey: key('b'), mode: 'work', invite: inv });
+  await new Promise((r) => setTimeout(r, 5));
+  await b.call('POST', '/api/data', { items: [{ coll: 'spools', key: 's2', data: { n: 2 } }] });
+  const w2 = await a.call('POST', '/api/data', { since: w.body.now, items: [{ coll: 'spools', key: 's3', data: { n: 3 } }] });
+  assert.equal(w2.body.fresh, false);
+  const pull = await a.call('GET', `/api/data?since=${w.body.now}`);
+  assert.ok(pull.body.items.some((i) => i.key === 's2'));
+  // osobné nastavenia druhého člena nespôsobia sťahovanie u prvého
+  const before = (await a.call('GET', '/api/data?since=0')).body.now;
+  await new Promise((r) => setTimeout(r, 5));
+  await b.call('POST', '/api/data', { settings: { theme: 'dark' } });
+  assert.equal((await a.call('GET', `/api/data?since=${before}`)).body.unchanged, true);
 });

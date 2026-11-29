@@ -1,6 +1,6 @@
 {
   "name": "3dprintgenwizard",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Sprievodca 3D tlačou pre Bambu Lab H2S, A1 a AMS 2 Pro (SK/EN)",
   "type": "module",
   "private": true,
@@ -16,6 +16,7 @@
   "license": "MIT",
   "devDependencies": {
     "axe-core": "^4.14.1",
+    "esbuild": "^0.28.2",
     "wrangler": "^4.169.1"
   },
   "repository": {

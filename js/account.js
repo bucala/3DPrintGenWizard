@@ -12,9 +12,10 @@ export async function deriveAuthKey(email, password, iterations = PBKDF2_ITERATI
   return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, keepalive = false } = {}) {
   const res = await fetch(path.replace(/^\//, ''), {
     method,
+    keepalive,
     credentials: 'same-origin',
     cache: 'no-store',
     headers: body ? { 'Content-Type': 'application/json' } : {},
@@ -27,10 +28,11 @@ export async function api(path, { method = 'GET', body } = {}) {
 
 // ---------- Kolekcie ----------
 // Osobné nastavenia (každý člen tímu si ich môže zmeniť oproti predvoleným hodnotám priestoru).
-export const PERSONAL_KEYS = ['printer', 'ams', 'nozzle', 'material', 'lang', 'theme', 'costSettings', 'dbFilter', 'tsFilter', 'specTab', 'toolsTab', 'maintDev'];
+// Dočasný stav rozhrania (otvorená záložka, filtre, aktuálny krok návodu) sa nesynchronizuje – ostáva len v zariadení.
+export const PERSONAL_KEYS = ['printer', 'ams', 'nozzle', 'material', 'lang', 'theme', 'costSettings'];
 export const PERSONAL_PREFIXES = ['guide:', 'calDraft:'];
 export const SHARED_KEYS = ['calProfiles', 'spools', 'maintLog', 'maintCounters'];
-export const isPersonalKey = (k) => PERSONAL_KEYS.includes(k) || PERSONAL_PREFIXES.some((p) => k.startsWith(p));
+export const isPersonalKey = (k) => PERSONAL_KEYS.includes(k) || (PERSONAL_PREFIXES.some((p) => k.startsWith(p)) && !k.endsWith(':idx'));
 
 const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
 

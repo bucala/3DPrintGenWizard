@@ -8,6 +8,6 @@
   "preview_urls": false,
   "d1_databases": [{ "binding": "DB", "database_name": "3dprintgenwizard", "database_id": "a18d0c06-3f0d-4203-ac1d-ac5b344af4c6", "migrations_dir": "migrations" }],
   "kv_namespaces": [{ "binding": "SYNC", "id": "693fc3390c2a4bd0870f2ac5be04a186" }],
-  "rules": [{ "type": "Data", "globs": ["**/*.png", "**/*.webp", "**/*.3mf"], "fallthrough": false }],
+  "rules": [{ "type": "Data", "globs": ["**/*.png", "**/*.webp", "**/*.3mf", "**/*.woff2"], "fallthrough": false }],
   "observability": { "enabled": true }
 }

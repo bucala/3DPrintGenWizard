@@ -2,10 +2,10 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 
-export function fakeD1(schemaPath) {
+export function fakeD1(schemaPaths) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
-  db.exec(readFileSync(schemaPath, 'utf8'));
+  for (const p of [].concat(schemaPaths)) db.exec(readFileSync(p, 'utf8'));
   const stmt = (sql, args = []) => ({
     sql, args,
     bind: (...a) => stmt(sql, a),

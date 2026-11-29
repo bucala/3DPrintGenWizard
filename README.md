@@ -9,7 +9,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 
 [![Live demo](https://img.shields.io/badge/▶_Spustiť_online-3dprintgenwizard.workers.dev-00AE42?style=for-the-badge&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 
-[![Verzia](https://img.shields.io/badge/verzia-1.4.0-006d32?style=flat-square)](CHANGELOG.md)
+[![Verzia](https://img.shields.io/badge/verzia-1.5.0-006d32?style=flat-square)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-E05735?style=flat-square)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosting-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 [![Material Design 3](https://img.shields.io/badge/UI-Material%20Design%203-757575?style=flat-square&logo=materialdesign&logoColor=white)](https://m3.material.io)
@@ -202,9 +202,26 @@ V repozitári nastav:
 
 </details>
 
+## ⚡ Prevádzka a Cloudflare
+
+Aplikácia je navrhnutá tak, aby po prvom načítaní takmer nezaťažovala Cloudflare (Workers požiadavky, čítania a zápisy D1).
+
+| Situácia | Požiadavky na Cloudflare |
+|:--|:--|
+| Prvá návšteva | ~100 súborov naraz (celá aplikácia do offline cache, ~5 MB) |
+| Opätovné otvorenie, prehliadanie, návody, databáza filamentov | **0** |
+| Nová verzia aplikácie | len zmenené súbory (porovnanie SHA-256), kontrola max. 1× za 24 h |
+| Zmeny nastavení (tlačiareň, téma…) | 1 zápis 30 s po poslednej zmene alebo pri zatvorení |
+| Zmeny zdieľaných dát (cievky, profily, údržba) | 1 zápis 5 s po poslednej zmene alebo pri zatvorení |
+| Kontrola zmien tímu | pri otvorení (najskôr po 2 min) a každých 5 min, kým je aplikácia viditeľná; bez zmien = 1 dotaz D1 |
+| Súkromný režim | stiahnutie pri otvorení najskôr po 10 min |
+
+> 💡 Režim *Workers static assets* (`npm run deploy`, napr. cez GitHub Actions) servíruje aj prvú návštevu bez spúšťania Workera – Worker sa volá len pre `/api/*`.
+> Fotky cievok v databáze filamentov sa načítavajú priamo z `files.openprinttag.org`, nie z Cloudflare.
+
 ## 📝 Verzie a changelog
 
-Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.4.0** sa zobrazuje v pätičke aplikácie.
+Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.5.0** sa zobrazuje v pätičke aplikácie.
 
 ```bash
 # 1. zmeny zapisuj do sekcie [Unreleased] v CHANGELOG.md
@@ -281,4 +298,4 @@ Run `npm start` locally, `npm test` for tests and `npm run deploy` to deploy.
 
 </details>
 
-<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.4.0</a></sub></div>
+<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.5.0</a></sub></div>

@@ -7,6 +7,23 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-29
+
+### Zmenené – optimalizácia prevádzky (Cloudflare)
+Princíp: **jedno veľké načítanie pri prvej návšteve, potom čo najmenej požiadaviek – najmä zápisov.**
+
+- **Úplné offline úložisko aplikácie:** service worker pri prvom otvorení stiahne celú aplikáciu (94 súborov – kód, štýly, písma, obrázky, návody, .3mf projekty, databázu filamentov) a ďalej ju servíruje výhradne z cache. Opakované návštevy a prehliadanie = **0 požiadaviek na Cloudflare** (predtým ~20 požiadaviek / 139 kB pri každom otvorení).
+- **Inkrementálne aktualizácie:** nová verzia porovná SHA-256 manifest a stiahne len zmenené súbory, nezmenené prekopíruje z predošlej cache. Kontrola novej verzie najviac raz za 24 h, prípadne ručne tlačidlom v pätičke.
+- **Vlastné písma:** Roboto Flex a podmnožina Material Symbols (len použité ikony, 51 kB) sú súčasťou aplikácie – žiadne požiadavky na Google Fonts (predtým ~1,5 MB externých písiem).
+- **Menšie súbory:** JavaScript zbalený a minifikovaný do jedného súboru (esbuild), minifikované CSS, kvantizované PNG (napr. ikona 512 px 204 kB → 6 kB).
+- **Worker:** ETag a odpoveď 304, dlhé cache hlavičky pre obrázky (30 dní) a dáta (7 dní).
+- **Menej čítaní D1:** revízie dát tímu a nastavení člena (`migrations/0002_revisions.sql`); ak sa od posledného stiahnutia nič nezmenilo, server odpovie jediným dotazom (`unchanged`). Pri štarte sa už nevolá `/api/auth/me` – reláciu overí stiahnutie dát. Opätovné otvorenie aplikácie do 2 min (pracovný režim) / 10 min (súkromný) nespraví žiadnu požiadavku.
+- **Menej zápisov D1:** zmeny sa odosielajú v dávkach – zdieľané dáta 5 s po poslednej zmene, osobné nastavenia po 30 s, pri skrytí alebo zatvorení aplikácie hneď (keepalive). Dočasný stav rozhrania (otvorená záložka, filtre, krok návodu) sa už nesynchronizuje vôbec. Vlastný zápis bez cudzích zmien nevyvolá ďalšie stiahnutie (`fresh`).
+- Pracovný režim: kontrola zmien tímu každých 5 min len kým je aplikácia viditeľná.
+- Server pri prihlásení upratuje expirované relácie používateľa.
+
+Namerané (pracovný účet): prehliadanie 10 obrazoviek 0 požiadaviek; 5 zmien nastavení → 1 zápis; 3 nové cievky → 1 zápis; opätovné otvorenie 0 požiadaviek; návrat do aplikácie 0 požiadaviek.
+
 ## [1.4.0] - 2026-11-29
 
 ### Pridané
@@ -105,7 +122,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.1.0...v1.2.0
