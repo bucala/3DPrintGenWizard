@@ -10,6 +10,7 @@ import { DEVICE_SPECS } from './devices.js';
 import { MAINTENANCE_DEVICES, MAINT_INTERVALS } from './maintenance.js';
 import { STUDIO } from './studio.js';
 import { STUDIO_PROFILES } from './studio-profiles.js';
+import { PROBLEMS, TS_CATEGORIES, WHERE, VIDEO_TIPS } from './troubleshoot.js';
 import { VERSION, REPO_URL } from './version.js';
 
 // ---------- Pomocné funkcie ----------
@@ -41,6 +42,7 @@ const ROUTES = [
   { id: 'home', icon: 'print', label: 'navHome' },
   { id: 'wizard', icon: 'fact_check', label: 'navWizard' },
   { id: 'calibration', icon: 'tune', label: 'navCalibration' },
+  { id: 'troubleshoot', icon: 'healing', label: 'navTroubleshoot' },
   { id: 'guides', icon: 'menu_book', label: 'navGuides' },
   { id: 'materials', icon: 'inventory_2', label: 'navMaterials' },
   { id: 'studio', icon: 'desktop_windows', label: 'navStudio' },
@@ -670,6 +672,94 @@ function viewMaterials(root) {
   $('#dbMore', root).addEventListener('click', () => { limit += 60; draw(); });
 }
 
+// ---------- Riešenie problémov ----------
+function viewTroubleshoot(root) {
+  const f = store.json('tsFilter', { q: '', cat: '' });
+  const open = store.get('tsOpen', '');
+  const stepName = { temp: 'stepTemp', flow: 'stepFlow', pa: 'stepPa', mvs: 'stepMvs', retraction: 'stepRetraction' };
+  const m = getMaterial(state.materialId);
+  const prof = profileFor(state.printerId, m.id);
+  const matHint = `<p class="banner">${icon('texture')}<span>${esc(t('tsForMaterial', { material: m.name, min: m.nozzle[0], max: Math.min(m.nozzle[1], printer().maxNozzleTempC), bmin: m.bed[0], bmax: Math.min(m.bed[1], printer().maxBedTempC), cal: prof?.temp ? t('tsCalibrated', { temp: prof.temp }) : '' }))}</span></p>`;
+
+  if (open) {
+    const pr = PROBLEMS.find((x) => x.id === open);
+    if (pr) {
+      const videos = VIDEO_TIPS.filter((v) => v.problem === pr.id);
+      root.innerHTML = `
+      <button class="btn text" id="tsBack">${icon('arrow_back')}${esc(t('tsBack'))}</button>
+      <div class="ts-detail">
+        <div class="ts-compare">
+          <figure class="ts-fig bad"><div class="ts-art">${pr.art.bad}</div><figcaption>${icon('close')} ${esc(t('tsBad'))}</figcaption></figure>
+          <figure class="ts-fig good"><div class="ts-art">${pr.art.good}</div><figcaption>${icon('check')} ${esc(t('tsGood'))}</figcaption></figure>
+        </div>
+        <div>
+          <span class="label-large accent">${esc(L(TS_CATEGORIES[pr.cat]))}</span>
+          <h1 class="headline">${esc(L(pr.title))}</h1>
+          <h2 class="title-small">${esc(t('tsSymptom'))}</h2><p>${esc(L(pr.symptom))}</p>
+          <h2 class="title-small">${esc(t('tsCauses'))}</h2><ul class="bullets">${L(pr.causes).map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+          <div class="actions">
+            ${pr.cal ? `<button class="btn filled small" id="tsCal">${icon('tune')}${esc(t('tsRunCal', { step: t(stepName[pr.cal]) }))}</button>` : ''}
+            ${pr.glossary ? `<button class="btn tonal small" id="tsGloss">${icon('local_library')}${esc(t('tsGlossary'))}</button>` : ''}
+            ${videos.map((v) => `<a class="btn outlined small" href="${v.url}" target="_blank" rel="noopener">${icon('smart_display')}${esc(v.author)}</a>`).join('')}
+          </div>
+        </div>
+      </div>
+      ${matHint}
+      <section class="card">
+        <h2 class="title-medium">${icon('build')} ${esc(t('tsFixes'))}</h2>
+        <p class="note">${esc(t('tsOrder'))}</p>
+        <ol class="fix-list">${pr.fixes.map((x) => `
+          <li><span class="chip small where ${x.where}">${esc(L(WHERE[x.where]))}</span>
+            <div><span class="label-medium muted">${esc(L(x.path))}</span><strong>${esc(L(x.param))}</strong>${x.key ? ` <code>${esc(x.key)}</code>` : ''}<p>${esc(L(x.change))}</p></div></li>`).join('')}</ol>
+        <p class="note">${icon('info')} ${esc(t('tsParamNote'))}</p>
+      </section>`;
+      $('#tsBack', root).onclick = () => { store.set('tsOpen', ''); viewTroubleshoot(root); window.scrollTo(0, 0); };
+      const c = $('#tsCal', root);
+      if (c) c.onclick = () => { const k = `calDraft:${state.printerId}:${state.materialId}`; store.setJson(k, { ...store.json(k, {}), open: pr.cal }); location.hash = '#calibration'; };
+      const g = $('#tsGloss', root);
+      if (g) g.onclick = () => { state.glossaryQuery = pr.glossary; location.hash = '#glossary'; };
+      return;
+    }
+  }
+
+  root.innerHTML = `
+  ${pageHead(esc(t('navTroubleshoot')), esc(t('tsIntro')))}
+  <div class="card filters">
+    <label class="text-field search">${icon('search')}<input id="tsq" type="search" placeholder=" " value="${esc(f.q)}"><span>${esc(t('tsSearch'))}</span></label>
+    <div class="chip-row" id="tsCats">
+      <button class="chip filter-btn ${!f.cat ? 'selected' : ''}" data-c="">${esc(t('all'))}</button>
+      ${Object.entries(TS_CATEGORIES).map(([k, v]) => `<button class="chip filter-btn ${f.cat === k ? 'selected' : ''}" data-c="${k}">${esc(L(v))}</button>`).join('')}
+    </div>
+  </div>
+  <div id="tsGrid" class="ts-grid"></div>
+  <section class="card"><h2 class="title-medium">${icon('smart_display')} ${esc(t('tsVideos'))}</h2>
+    <ul class="link-list">${VIDEO_TIPS.map((v) => `<li><a href="${v.url}" target="_blank" rel="noopener">${esc(v.title)}</a> – ${esc(v.author)}${v.problem ? ` <span class="muted">(${esc(t('tsVideoFor', { title: L(PROBLEMS.find((p) => p.id === v.problem).title) }))})</span>` : ''}</li>`).join('')}</ul></section>`;
+
+  const draw = () => {
+    const q = f.q.toLowerCase();
+    const items = PROBLEMS.filter((p) => (!f.cat || p.cat === f.cat) && (!q || `${p.id} ${p.title.sk} ${p.title.en} ${p.symptom.sk} ${p.symptom.en}`.toLowerCase().includes(q)));
+    $('#tsGrid', root).innerHTML = items.map((p) => `
+      <button class="ts-card" data-p="${p.id}">
+        <span class="ts-art small">${p.art.bad}</span>
+        <span class="ts-card-text"><span class="label-medium accent">${esc(L(TS_CATEGORIES[p.cat]))}</span><strong>${esc(L(p.title))}</strong><small>${esc(L(p.symptom))}</small></span>
+      </button>`).join('');
+  };
+  $('#tsq', root).addEventListener('input', (e) => { f.q = e.target.value; store.setJson('tsFilter', f); draw(); });
+  $('#tsCats', root).addEventListener('click', (e) => {
+    const b = e.target.closest('[data-c]');
+    if (!b) return;
+    f.cat = b.dataset.c;
+    store.setJson('tsFilter', f);
+    $$('#tsCats .chip', root).forEach((x) => x.classList.toggle('selected', x === b));
+    draw();
+  });
+  $('#tsGrid', root).addEventListener('click', (e) => {
+    const b = e.target.closest('[data-p]');
+    if (b) { store.set('tsOpen', b.dataset.p); viewTroubleshoot(root); window.scrollTo(0, 0); }
+  });
+  draw();
+}
+
 // ---------- Bambu Studio ----------
 function viewStudio(root) {
   const lk = (title, url) => `<li><a href="${url}" target="_blank" rel="noopener">${esc(L(title))}</a></li>`;
@@ -743,7 +833,7 @@ function viewGlossary(root) {
   root.innerHTML = `
   <h1 class="headline">${esc(t('navGlossary'))}</h1>
   <div class="card filters">
-    <label class="text-field search">${icon('search')}<input id="gq" type="search" placeholder=" "><span>${esc(t('searchGlossary'))}</span></label>
+    <label class="text-field search">${icon('search')}<input id="gq" type="search" placeholder=" " value="${esc(state.glossaryQuery || '')}"><span>${esc(t('searchGlossary'))}</span></label>
     <div class="chip-row" id="gCats">
       <button class="chip filter-btn selected" data-c="">${esc(t('all'))}</button>
       ${Object.entries(GLOSSARY_CATEGORIES).map(([k, v]) => `<button class="chip filter-btn" data-c="${k}">${esc(L(v))}</button>`).join('')}
@@ -763,6 +853,7 @@ function viewGlossary(root) {
         ${!en && g.tipSk ? `<p class="banner">${icon('lightbulb')}<span><strong>${esc(t('inPractice'))}:</strong> ${esc(g.tipSk)}</span></p>` : ''}
       </details>`).join('');
   };
+  state.glossaryQuery = '';
   $('#gq', root).addEventListener('input', draw);
   $('#gCats', root).addEventListener('click', (e) => {
     const b = e.target.closest('[data-c]');
@@ -801,7 +892,7 @@ function toggleMenu(open) {
 }
 
 // ---------- Shell ----------
-const VIEWS = { home: viewHome, wizard: viewWizard, calibration: viewCalibration, guides: viewGuides, materials: viewMaterials, studio: viewStudio, maintenance: viewMaintenance, glossary: viewGlossary };
+const VIEWS = { home: viewHome, wizard: viewWizard, calibration: viewCalibration, troubleshoot: viewTroubleshoot, guides: viewGuides, materials: viewMaterials, studio: viewStudio, maintenance: viewMaintenance, glossary: viewGlossary };
 const route = () => { const r = location.hash.slice(1); return VIEWS[r] ? r : 'home'; };
 
 function renderShell() {

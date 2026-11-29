@@ -7,6 +7,14 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-29
+
+### Pridané
+- Sekcia **Problémy** (riešenie problémov pri tlači): 18 najčastejších chýb – stringing, zlá vrchná plocha, pod-/nadextrúzia, warping, priľnavosť prvej vrstvy, slonia noha, delaminácia, ghosting, posun vrstiev, previsy, mostíky, šev, Z-banding, vlhký filament, rozmery, „špagety“, upchatá tryska.
+- Ku každému problému vlastná ilustrácia „problém / správne“, príznaky, príčiny a očíslovaný postup opravy s presnými parametrami Bambu Studio (Proces / Filament, cesta v menu, interný kľúč) a odporúčanou zmenou.
+- Prepojenie na príslušný kalibračný test, pojem v slovníku a video tipy; zobrazenie rozsahov pre aktuálny materiál a kalibrovanú teplotu.
+- Vyhľadávanie a filtrovanie podľa kategórie.
+
 ## [1.1.0] - 2026-11-29
 
 ### Pridané
@@ -61,7 +69,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/bucala/3DPrintGenWizard/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/bucala/3DPrintGenWizard/compare/v0.1.0...v0.2.0
