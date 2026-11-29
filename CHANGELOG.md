@@ -7,6 +7,11 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-11-29
+
+### Zmenené
+- AMS HT používa dodanú čiernobielu líniovú ilustráciu (`assets/printers/ams-ht.png`, orezaná, priehľadné pozadie, 10 kB) namiesto vlastnej SVG kresby.
+
 ## [1.6.0] - 2026-11-29
 
 ### Pridané
@@ -136,7 +141,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.3.0...v1.4.0

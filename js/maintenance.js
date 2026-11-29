@@ -44,7 +44,7 @@ export const MAINTENANCE_DEVICES = {
   },
   AMS_HT: {
     name: 'AMS HT',
-    img: 'assets/printers/ams-ht.svg',
+    img: 'assets/printers/ams-ht.png',
     wiki: 'https://wiki.bambulab.com/en/ams-ht',
     intro: T('Jednoslotová vyhrievaná jednotka – udržiavaj ju suchú, s čistými vetracími otvormi a funkčným podávaním. Pred údržbou odpoj napájací aj 6-pin kábel.',
       'Single-slot heated unit – keep it dry, with clear vents and reliable feeding. Unplug both the power cord and the 6-pin cable before maintenance.'),

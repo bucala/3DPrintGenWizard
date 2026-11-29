@@ -91,7 +91,7 @@ export const AMS_HT = {
   name: 'AMS HT',
   model: '',
   compatiblePrinters: ['H2S'],
-  img: 'assets/printers/ams-ht.svg',
+  img: 'assets/printers/ams-ht.png',
   wikiUrl: 'https://wiki.bambulab.com/en/ams-ht',
   storeUrl: 'https://eu.store.bambulab.com/products/ams-ht',
   maintenanceUrl: 'https://wiki.bambulab.com/en/ams-ht',
