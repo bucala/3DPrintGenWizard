@@ -2,22 +2,30 @@
 <html lang="sk">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>3D Print Gen Wizard</title>
   <meta name="description" content="Sprievodca 3D tlačou pre Bambu Lab H2S, A1 a AMS 2 Pro">
+  <meta name="theme-color" content="#006d32">
+  <link rel="icon" href="assets/printers/h2s-ams.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">
   <link rel="stylesheet" href="css/styles.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <header class="top">
-    <div>
-      <h1 id="title">3D Print Gen Wizard</h1>
-      <p id="subtitle"></p>
+  <header class="top-app-bar">
+    <a href="#home" class="brand"><span class="brand-mark" aria-hidden="true"></span><span id="appTitle">3D Print Gen Wizard</span></a>
+    <div class="top-actions">
+      <button id="printerBtn" class="printer-pill" type="button" aria-label="Tlačiareň / Printer"></button>
+      <button id="lang" class="icon-btn text-btn" type="button" aria-label="Jazyk / Language">EN</button>
+      <button id="theme" class="icon-btn" type="button" aria-label="Tmavý / svetlý režim"></button>
     </div>
-    <button id="lang" class="ghost" type="button" aria-label="Language / Jazyk">EN</button>
   </header>
-  <nav id="tabs" role="tablist"></nav>
-  <main id="main"><noscript>Aplikácia vyžaduje JavaScript. / This app requires JavaScript.</noscript></main>
+  <nav id="nav" class="nav" aria-label="Navigácia"></nav>
+  <main id="main" tabindex="-1"><noscript>Aplikácia vyžaduje JavaScript. / This app requires JavaScript.</noscript></main>
   <footer id="footer"></footer>
+  <div id="snackbar" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -5,6 +5,12 @@ Primárny jazyk je slovenčina, sekundárny (fallback) angličtina; odborné vý
 
 ## Funkcie
 
+- **Výber tlačiarne** – karty s PNG obrázkami H2S, H2S AMS Combo, H2S Laser Full Combo a A1; výber sa uloží a prispôsobí celú aplikáciu.
+- **Obrázkové návody** – krokový sprievodca prvým spustením H2S + AMS 2 Pro (26 krokov, pri Laser verzii aj odistenie pumpy) a zostavením A1 (19 krokov) s ilustráciami z Quick Start Guide, uložením postupu a náhľadmi.
+- **Databáza filamentov** – kompletná databáza [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-database) (144 značiek, 16 500+ materiálov, licencia MIT) s vyhľadávaním, filtrami a vyhodnotením kompatibility s vybranou tlačiarňou a AMS 2 Pro; tlačidlo „Použiť vo validácii“ prenesie teploty výrobcu. Odkazy na FilamentDB, Filament Cheat Sheet a 3D Filament Profiles.
+- **Slovník 3D tlače** – vlastný slovník (65 pojmov, SK + EN) v 7 kategóriách s vyhľadávaním.
+- **Material Design 3** – navigačný rail / spodná lišta, svetlý aj tmavý režim, živá validácia so slidermi.
+
 - **Sprievodca (Wizard)** – validácia nastavenia tlače voči hardvérovým limitom:
   teplota trysky/podložky, rýchlosť, objemový prietok (mm³/s), priemer trysky, tlačový objem (aj s otočením o 90°),
   kompatibilita materiálu s tlačiarňou a s AMS 2 Pro (zakázané TPU ≤ 95A, TPE, PET-CF, CF/GF; vlhké PVA/BVOH; rozmery cievok),
@@ -31,15 +37,30 @@ npm test           # node --test (Node 18+)
 | `js/kb.js` | Znalostná báza: tlačiarne, AMS 2 Pro, materiály, kalibračné rozsahy, údržba, zdroje |
 | `js/engine.js` | Validačné pravidlá a kalibračné výpočty (čisté funkcie) |
 | `js/i18n.js` | Preklady SK / EN s fallbackom na angličtinu |
-| `js/app.js` | Používateľské rozhranie |
+| `js/app.js` | Používateľské rozhranie (Material Design 3) |
+| `js/guides.js` | Obrázkové návody H2S + AMS 2 Pro a A1 |
+| `js/glossary.js` | Slovník 3D tlače |
+| `data/openprinttag.json` | Zdestilovaná databáza OpenPrintTag (generuje `scripts/build_openprinttag.py`) |
+| `assets/printers/` | PNG tlačiarní s priehľadným pozadím (generuje `scripts/cutout_printer.py`) |
+| `assets/guides/` | Ilustrácie krokov návodov (WebP) |
 | `docs/knowledge-base.md` | Systémový prompt a znalostná báza (zdrojový dokument) |
 | `tests/` | Unit testy (`node --test`) |
+
+## Aktualizácia databázy filamentov
+
+```bash
+git clone --depth 1 https://github.com/OpenPrintTag/openprinttag-database.git /tmp/opt
+pip install pyyaml
+python3 scripts/build_openprinttag.py /tmp/opt data/openprinttag.json
+```
 
 ## Zdroje údajov
 
 - Oficiálne špecifikácie a Quick Start Guide Bambu Lab (H2S, H2S AMS Combo, H2S Laser Full Combo, A1), `wiki.bambulab.com`.
 - Orientačné rozsahy kalibrácie Pressure Advance a max. objemovej rýchlosti a kalibračný list filamentu: VYTISKNUTO.
 - Teplotné rozsahy materiálov sú orientačné – vždy over údaje na cievke filamentu.
+- Databáza materiálov: OpenPrintTag, © 2025 Prusa Research a.s., licencia MIT (`data/OPENPRINTTAG-LICENSE.txt`).
+- Ilustrácie tlačiarní a krokov návodov pochádzajú z Quick Start Guide Bambu Lab (© Bambu Lab) a slúžia na osobné použitie s vlastnou tlačiarňou.
 
 ---
 

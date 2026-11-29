@@ -134,6 +134,53 @@ export function validateSetup(input) {
   return issues;
 }
 
+/** Konfigurácie tlačiarní na výber v aplikácii (obrázok PNG + predvolené príslušenstvo). */
+export const SETUPS = {
+  h2s: { key: 'h2s', printerId: 'H2S', variant: 'standard', useAms: false, img: 'assets/printers/h2s.png', guide: 'h2s-ams' },
+  'h2s-ams': { key: 'h2s-ams', printerId: 'H2S', variant: 'amsCombo', useAms: true, img: 'assets/printers/h2s-ams.png', guide: 'h2s-ams' },
+  'h2s-laser': { key: 'h2s-laser', printerId: 'H2S', variant: 'laser', useAms: true, img: 'assets/printers/h2s-laser.png', guide: 'h2s-ams' },
+  a1: { key: 'a1', printerId: 'A1', variant: 'standard', useAms: false, img: 'assets/printers/a1.png', guide: 'a1' },
+};
+
+const FIBER_TAGS = ['abrasive', 'contains_carbon_fiber', 'contains_glass_fiber', 'contains_kevlar'];
+
+/**
+ * Priradí materiál z databázy OpenPrintTag k materiálu znalostnej bázy (kvôli pravidlám AMS / A1).
+ * @param {{type?:string, name?:string, tags?:string[], shoreA?:number}} m
+ */
+export function mapDbMaterial({ type = '', name = '', tags = [], shoreA } = {}) {
+  const t = String(type).toUpperCase();
+  const fiber = tags.some((x) => FIBER_TAGS.includes(x)) || /\b(CF|GF)\b|carbon|glass fib/i.test(name);
+  if (t === 'TPU') return shoreA && shoreA > 95 ? 'TPU_AMS' : 'TPU';
+  if (['TPE', 'TPC', 'PEBA'].includes(t)) return 'TPE';
+  if (t === 'PVA' || t === 'BVOH') return t;
+  if (t === 'PPS') return fiber ? 'PPS_CF' : 'PPS';
+  if (t === 'PPA') return 'PPA_CF';
+  if (t.startsWith('PA')) return fiber ? 'PAHT_CF' : 'PA';
+  if (t === 'PLA') return fiber ? 'PLA_CF' : 'PLA';
+  if (['PETG', 'PCTG', 'CPE'].includes(t)) return fiber ? 'PETG_CF' : 'PETG';
+  if (t === 'PET') return fiber ? 'PET_CF' : 'PET';
+  if (['ABS', 'ASA', 'PC', 'PP', 'POM', 'HIPS'].includes(t)) return fiber ? 'GENERIC_CF_GF' : t;
+  if (fiber) return 'GENERIC_CF_GF';
+  return null;
+}
+
+/**
+ * Kompatibilita materiálu z databázy s vybranou konfiguráciou tlačiarne.
+ * @returns {{status:'ok'|'warning'|'error', issues:object[]}}
+ */
+export function dbCompatibility(m, setup, { useAms = setup.useAms } = {}) {
+  const p = PRINTERS[setup.printerId];
+  const kbId = mapDbMaterial(m);
+  const issues = kbId ? validateSetup({ printerId: setup.printerId, variant: setup.variant, materialId: kbId, useAms }) : [];
+  // Teploty z databázy výrobcu majú prednosť pred orientačnými hodnotami znalostnej bázy.
+  const filtered = issues.filter((i) => !['materialTooHot', 'materialBedTooHot', 'laserSuite', 'useChamber', 'hygroscopic', 'flexibleFeed'].includes(i.code));
+  if (m.tMin && m.tMin > p.maxNozzleTempC) filtered.push({ level: 'error', code: 'materialTooHot', params: { material: m.name, need: m.tMin, max: p.maxNozzleTempC } });
+  if (m.bMin && m.bMin > p.maxBedTempC) filtered.push({ level: 'error', code: 'materialBedTooHot', params: { material: m.name, need: m.bMin, max: p.maxBedTempC } });
+  const status = filtered.some((i) => i.level === 'error') ? 'error' : filtered.some((i) => i.level === 'warning') ? 'warning' : 'ok';
+  return { status, issues: filtered, kbId };
+}
+
 /** Zoznam položiek kontroly pred tlačou (pre-flight) pre danú konfiguráciu. */
 export function preflightChecklist({ printerId, variant, useAms }) {
   const items = [...(PREFLIGHT[printerId] || [])];

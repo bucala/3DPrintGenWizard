@@ -1,5 +1,6 @@
 // Lokalizácia: slovenčina (primárny jazyk), angličtina (sekundárny / fallback).
 // Odborné výrazy uvádzame v slovenčine spolu s pôvodným anglickým termínom Bambu Lab.
+import { UI } from './i18n-ui.js';
 
 export const STRINGS = {
   sk: {
@@ -304,6 +305,9 @@ export const STRINGS = {
     msg_laserSuite: 'Use Bambu Suite for 2D cutting and engraving (H2S Laser Combo only).',
   },
 };
+
+Object.assign(STRINGS.sk, UI.sk);
+Object.assign(STRINGS.en, UI.en);
 
 let current = 'sk';
 
