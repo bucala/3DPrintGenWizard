@@ -321,3 +321,6 @@ output { display: block; margin-top: 4px; }
 #snackbar { position: fixed; left: 50%; bottom: 104px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: var(--md-on-surface); color: var(--md-surface); padding: 14px 16px; border-radius: var(--shape-xs); box-shadow: var(--elev-2); transition: all .25s var(--ease); z-index: 50; max-width: calc(100vw - 32px); }
 #snackbar.show { opacity: 1; transform: translate(-50%, 0); }
 @media (min-width: 900px) { #snackbar { bottom: 24px; } }
+.version { margin-top: 6px; font-weight: 600; }
+.version a { text-decoration: none; }
+.version .ms { font-size: 16px; }

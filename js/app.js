@@ -3,6 +3,7 @@ import { validateSetup, preflightChecklist, flowRateExact, flowRateVisual, maxVo
 import { t, setLang, getLang, num, issueText } from './i18n.js';
 import { GUIDES } from './guides.js';
 import { GLOSSARY, GLOSSARY_CATEGORIES } from './glossary.js';
+import { VERSION, REPO_URL } from './version.js';
 
 // ---------- Pomocné funkcie ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -615,7 +616,7 @@ function renderShell() {
   $('#appTitle').textContent = t('appTitle');
   $('#printerBtn').innerHTML = `<img src="${setup().img}" alt=""><span>${esc(setupLabel(state.setupKey))}</span>`;
   $('#lang').textContent = getLang() === 'sk' ? 'EN' : 'SK';
-  $('#footer').textContent = t('footer');
+  $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version"><a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${icon('new_releases')} v${VERSION} · Changelog</a> · <a href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a></p>`;
   $('#nav').innerHTML = ROUTES.map((x) => `<a href="#${x.id}" class="nav-item ${x.id === r ? 'active' : ''}" ${x.id === r ? 'aria-current="page"' : ''}><span class="nav-ind">${icon(x.icon, x.id === r ? 'fill' : '')}</span><span class="nav-label">${esc(t(x.label))}</span></a>`).join('');
   const main = $('#main');
   main.classList.remove('enter');
