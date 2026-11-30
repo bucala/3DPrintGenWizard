@@ -9,7 +9,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 
 [![Live demo](https://img.shields.io/badge/▶_Spustiť_online-3dprintgenwizard.workers.dev-00AE42?style=for-the-badge&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 
-[![Verzia](https://img.shields.io/badge/verzia-1.9.0-107C41?style=flat-square)](CHANGELOG.md)
+[![Verzia](https://img.shields.io/badge/verzia-1.10.0-107C41?style=flat-square)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-E05735?style=flat-square)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosting-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 [![Fluent 2](https://img.shields.io/badge/UI-Fluent%202%20%2F%20Microsoft%20365-107C41?style=flat-square)](docs/DESIGN_SYSTEM.md)
@@ -246,7 +246,7 @@ Aplikácia je navrhnutá tak, aby po prvom načítaní takmer nezaťažovala Clo
 
 ## 📝 Verzie a changelog
 
-Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.9.0** sa zobrazuje v pätičke aplikácie.
+Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.10.0** sa zobrazuje v pätičke aplikácie.
 
 ```bash
 # 1. zmeny zapisuj do sekcie [Unreleased] v CHANGELOG.md
@@ -280,10 +280,23 @@ Grafický import (*Súbor → Import → Import Configs…*) používa rovnaký 
 |:--|:--|:--|
 | Kalibračné profily, sklad cievok, údržba, počítadlá | len tvoje | **spoločné pre celý tím** |
 | Nastavenia (tlačiareň, AMS, tryska, materiál, jazyk, téma, filtre, kalkulačka, postup v návodoch) | tvoje | **tímové predvolené + tvoje odchýlky** |
-| Prístup | e-mail + vygenerované heslo | e-mail + vygenerované heslo, do tímu cez kód pozvánky |
+| Prístup | **Cloudflare Access** (jednorazový kód na e-mail, bez hesla) alebo e-mail + vygenerované heslo | rovnako, do tímu cez kód pozvánky |
+
+### 🔑 Prihlásenie cez Cloudflare Access (odporúčané, zadarmo, bez domény)
+
+Správca povolí konkrétne e-maily v Cloudflare. Používateľ zadá svoj e-mail, Cloudflare mu pošle **jednorazový kód** (zo svojej domény) a aplikácia prevezme overený e-mail – **žiadne heslá**. Neschválený človek sa nedostane ani na stránku. Zadarmo do 50 používateľov (Cloudflare Zero Trust Free).
+
+1. **Zero Trust:** v [dashboarde Cloudflare](https://dash.cloudflare.com) otvor **Zero Trust**, zvoľ názov tímu (napr. `dielna` → `dielna.cloudflareaccess.com`) a plán **Free**.
+2. **Access pre aplikáciu:** **Workers & Pages → 3dprintgenwizard → Settings → Domains & Routes** (alebo záložka **Domains**) → pri `workers.dev` klikni **Enable Cloudflare Access**. V okne sa zobrazí **AUD tag** a **team domain** – tie dve hodnoty pošli správcovi aplikácie (nie sú tajné).
+3. **Povolené e-maily:** **Manage Cloudflare Access → Policies → Include → Emails** – dopíš e-maily ľudí (firemné aj súkromné). Metóda prihlásenia: **One-time PIN**. Dĺžku prihlásenia (Session duration) odporúčam 1 mesiac.
+4. **Aplikácia:** nastaviť premenné Workera `ACCESS_TEAM_DOMAIN` a `ACCESS_AUD` (alebo `TEAM_DOMAIN` a `POLICY_AUD`) a nasadiť. Worker potom overuje podpis každého tokenu Access (RS256, publikum, vydavateľ, platnosť) a bez neho API nepustí.
+
+Nového kolegu pridáš dopísaním e-mailu do politiky; odobratie = zmazanie e-mailu z politiky (a v aplikácii ho v Účet → Tím odober z tímu).
 
 <details>
 <summary><b>Bezpečnosť účtov</b></summary>
+
+- **Režim Cloudflare Access:** aplikácia nepoužíva heslá; registrácia, prihlásenie heslom aj obnova hesla sú vypnuté. Účet sa vytvorí pri prvom vstupe overeného e-mailu. Relácia aplikácie platí len pre človeka, ktorého práve overil Access (ukradnutá cookie s inou identitou neprejde). Odhlásenie ukončí aj prihlásenie v Access.
 
 - **Heslo si používateľ nevolí.** Server ho vygeneruje (4 × 5 znakov, ≈ 99 bitov náhodnosti) a pošle na registrovaný e-mail cez Cloudflare Email Service. V aplikácii sa tak nikdy neobjaví firemné ani inde použité heslo a doručenie zároveň overí vlastníctvo e-mailu.
 - **Nové heslo** (Účet → Nové heslo) a **Zabudnuté heslo** (jednorazový odkaz e-mailom, platí 30 minút) vždy vygenerujú nové heslo a pošlú ho e-mailom; ostatné zariadenia sa odhlásia.
@@ -337,4 +350,4 @@ Run `npm start` locally, `npm test` for tests and `npm run deploy` to deploy.
 
 </details>
 
-<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.9.0</a></sub></div>
+<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.10.0</a></sub></div>

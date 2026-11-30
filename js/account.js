@@ -22,15 +22,30 @@ export async function credentials(email, password) {
   return { key: await derivePasswordKey(email, password), authKey: await deriveAuthKey(email, password) };
 }
 
+/** Prihlásenie v Cloudflare Access vypršalo: obnov stránku (Access vypýta nový kód), najviac raz za minútu. */
+function accessExpired() {
+  try {
+    const last = Number(sessionStorage.getItem('accessReload') || 0);
+    if (Date.now() - last < 60000) return;
+    sessionStorage.setItem('accessReload', String(Date.now()));
+  } catch { /* */ }
+  location.reload();
+}
+
 export async function api(path, { method = 'GET', body, keepalive = false } = {}) {
   const res = await fetch(path.replace(/^\//, ''), {
     method,
     keepalive,
+    redirect: 'manual', // Cloudflare Access pri vypršaní presmeruje na prihlásenie – nezamieňať s výpadkom siete
     credentials: 'same-origin',
     cache: 'no-store',
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (res.type === 'opaqueredirect' || (res.status === 401 && res.headers.get('Content-Type')?.includes('json') && (await res.clone().json().catch(() => ({}))).error === 'access_required')) {
+    accessExpired();
+    return { ok: false, status: 401, data: { error: 'access_required' } };
+  }
   let data = {};
   try { data = await res.json(); } catch { /* prázdna odpoveď */ }
   return { ok: res.ok, status: res.status, data };

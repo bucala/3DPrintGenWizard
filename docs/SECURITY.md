@@ -30,6 +30,12 @@ Bezpečnostný audit (verzia 1.7.0, 29. 11. 2026) – rozsah: Worker a API (`src
 - Registrácia aj obnova vracajú rovnakú odpoveď bez ohľadu na to, či účet existuje (žiadne zisťovanie registrovaných e-mailov); majiteľ existujúceho účtu dostane len upozornenie. Limit 3 e-maily na adresu a 10 registrácií z IP za hodinu.
 - Ak sa e-mail nepodarí odoslať, účet sa nevytvorí a pri obnove ostane pôvodné heslo.
 
+## Cloudflare Access – prihlásenie bez hesiel (verzia 1.10.0)
+- Prístup riadi správca v Cloudflare Zero Trust (zoznam povolených e-mailov); overenie je jednorazový kód, ktorý posiela Cloudflare. Aplikácia neukladá ani neprijíma žiadne heslá.
+- Worker overuje podpis tokenu `Cf-Access-Jwt-Assertion` (RS256, kľúče z `https://<tím>.cloudflareaccess.com/cdn-cgi/access/certs`), publikum (AUD), vydavateľa a platnosť pri **každej** požiadavke na API – obrana do hĺbky aj keby bola brána Access vypnutá alebo obídená.
+- Relácia aplikácie sa viaže na overený e-mail: cookie iného používateľa s vlastnou identitou Access neprejde. Tokeny bez e-mailu (servisné) sa neprijímajú.
+- Testy: `tests/access.test.js` (podvrhnutý podpis, cudzie publikum a vydavateľ, vypršaný token, ukradnutá relácia, vypnuté heslá).
+
 ## Známe obmedzenia
 - Limity sú v D1 (nie Cloudflare Rate Limiting) – stačia proti skúšaniu hesiel, nie proti distribuovanému útoku. Pre vyššiu ochranu zapni v Cloudflare *WAF → Rate limiting rules* pre `/api/auth/*`.
 

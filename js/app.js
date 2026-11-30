@@ -1156,8 +1156,8 @@ let syncState = 'idle'; // idle | syncing | ok | offline | error
 
 function setNamespace() { NS = session ? `u:${session.user.id}:${session.space.id}|` : ''; }
 function setSession(me) {
-  session = me;
-  globalStore.set('auth', JSON.stringify(me));
+  session = { ...me, via: me.via || session?.via };
+  globalStore.set('auth', JSON.stringify(session));
   globalStore.set('localMode', '');
   localMode = false;
   setNamespace();
@@ -1199,7 +1199,7 @@ function setSyncState(s) { syncState = s; const el = $('#syncDot'); if (el) { el
 function refreshSessionFrom(me) {
   if (!me || !session) return;
   const teams = session.teams;
-  session = { ...me, teams: me.teams || teams };
+  session = { ...me, teams: me.teams || teams, via: session.via };
   globalStore.set('auth', JSON.stringify(session));
 }
 
@@ -1319,11 +1319,20 @@ async function enterApp({ full = false } = {}) {
 // ---------- Prihlasovacia obrazovka ----------
 const authErr = (code) => t('authErr_' + code) !== 'authErr_' + code ? t('authErr_' + code) : t('authErr_generic');
 
+// Cloudflare Access: zisťuje sa len pri zobrazení prihlasovacej obrazovky (žiadna požiadavka navyše pri bežnom štarte).
+let accessInfo;
+async function loadAccessInfo() {
+  if (accessInfo !== undefined) return accessInfo;
+  try { const r = await api('/api/auth/access'); accessInfo = r.ok && r.data.enabled ? r.data : null; } catch { accessInfo = null; }
+  return accessInfo;
+}
 function showAuth(opts = {}) {
   const el = $('#auth');
   document.body.classList.add('auth-open');
   el.hidden = false;
   const st = { mode: opts.mode || 'private', action: opts.action || 'login', teamChoice: null, need: null, teams: [], ...opts };
+  if (accessInfo === undefined) { el.innerHTML = `<div class="auth-card card"><p class="muted">${esc(t('dbLoading'))}</p></div>`; loadAccessInfo().then(() => showAuth(opts)); return; }
+  if (accessInfo) return showAccessAuth(el, st);
   const draw = () => {
     const work = st.mode === 'work';
     const reg = st.action === 'register';
@@ -1423,6 +1432,59 @@ async function handleResetLink() {
   showAuth(r.ok ? { email: r.data.email, info: t('authResetDone', { email: r.data.email }) } : { error: authErr(r.data.error) });
   return true;
 }
+/** Prihlásenie cez Cloudflare Access: e-mail overil Cloudflare jednorazovým kódom, tu sa volí len režim a tím. */
+function showAccessAuth(el, st) {
+  const draw = () => {
+    const work = st.mode === 'work';
+    el.innerHTML = `
+    <div class="auth-card card" role="dialog" aria-labelledby="authTitle">
+      <div class="auth-top"><img src="assets/logo.svg" alt="" width="48" height="48"><div><h1 id="authTitle" class="headline">${esc(t('appTitle'))}</h1><p class="muted">${esc(t('authSubtitle'))}</p></div>
+        <button class="icon-btn text-btn" id="authLang" type="button">${getLang() === 'sk' ? 'EN' : 'SK'}</button></div>
+      <p class="banner ok-banner">${icon('verified_user')}<span>${esc(t('accessSignedIn', { email: accessInfo.email }))}</span></p>
+      <div class="mode-pick" role="radiogroup" aria-label="${esc(t('authMode'))}">
+        <label class="mode-card ${!work ? 'selected' : ''}"><input type="radio" name="amode" value="private" ${!work ? 'checked' : ''}>${icon('person')}<strong>${esc(t('modePrivate'))}</strong><small>${esc(t('modePrivateDesc'))}</small></label>
+        <label class="mode-card ${work ? 'selected' : ''}"><input type="radio" name="amode" value="work" ${work ? 'checked' : ''}>${icon('groups')}<strong>${esc(t('modeWork'))}</strong><small>${esc(t('modeWorkDesc'))}</small></label>
+      </div>
+      <form id="authForm" autocomplete="off" novalidate>
+        <label class="text-field"><input id="aName" type="text" autocomplete="name" placeholder=" " value="${esc(st.name ?? accessInfo.name ?? '')}"><span>${esc(t('authName'))}</span></label>
+        ${work ? `<div class="team-pick" role="radiogroup">
+            <label class="check-row"><input type="radio" name="tchoice" value="existing" ${!st.teamChoice || st.teamChoice === 'existing' ? 'checked' : ''}> ${esc(t('accessMyTeams'))}</label>
+            <label class="check-row"><input type="radio" name="tchoice" value="create" ${st.teamChoice === 'create' ? 'checked' : ''}> ${esc(t('teamCreate'))}</label>
+            <label class="check-row"><input type="radio" name="tchoice" value="join" ${st.teamChoice === 'join' ? 'checked' : ''}> ${esc(t('teamJoin'))}</label>
+          </div>
+          ${st.teamChoice === 'join' ? `<label class="text-field"><input id="aInvite" type="text" autocapitalize="characters" placeholder=" " value="${esc(st.invite || '')}"><span>${esc(t('teamInvite'))}</span></label>` : ''}
+          ${st.teamChoice === 'create' ? `<label class="text-field"><input id="aTeam" type="text" placeholder=" " value="${esc(st.teamName || '')}"><span>${esc(t('teamName'))}</span></label>` : ''}` : ''}
+        ${st.need === 'choose_team' ? `<p class="label-large">${esc(t('teamChoose'))}</p><div class="team-list">${st.teams.map((tm) => `<button type="button" class="btn tonal" data-team="${esc(tm.id)}">${icon('groups')}${esc(tm.name)}</button>`).join('')}</div>` : ''}
+        <p class="auth-error" id="authError" role="alert">${esc(st.error || '')}</p>
+        <button class="btn filled auth-submit" type="submit" ${st.busy ? 'disabled' : ''}>${icon('login')}${esc(t('accessContinue'))}${st.busy ? ' …' : ''}</button>
+      </form>
+      <p class="note">${icon('lock')} ${esc(t('accessPrivacy'))}</p>
+      <button class="btn text" id="authLocal" type="button">${icon('phonelink_lock')}${esc(t('authLocal'))}</button>
+    </div>`;
+    const keep = () => { st.name = $('#aName', el)?.value ?? st.name; st.invite = $('#aInvite', el)?.value ?? st.invite; st.teamName = $('#aTeam', el)?.value ?? st.teamName; };
+    $$('[name=amode]', el).forEach((r) => r.onchange = () => { keep(); st.mode = r.value; st.need = null; st.error = ''; draw(); });
+    $$('[name=tchoice]', el).forEach((r) => r.onchange = () => { keep(); st.teamChoice = r.value; st.error = ''; draw(); });
+    $('#authLang', el).onclick = () => { keep(); setLang(getLang() === 'sk' ? 'en' : 'sk'); globalStore.set('lang', getLang()); draw(); };
+    $('#authLocal', el).onclick = () => { globalStore.set('localMode', '1'); localMode = true; clearSession(); enterApp(); };
+    const submit = async (extra = {}) => {
+      keep();
+      const body = { mode: st.mode, name: st.name, ...extra };
+      if (st.mode === 'work' && st.teamChoice === 'create') { if (!(st.teamName || '').trim()) { st.error = t('authErr_team_name_required'); return draw(); } body.createTeam = st.teamName; }
+      if (st.mode === 'work' && st.teamChoice === 'join') { if (!(st.invite || '').trim()) { st.error = t('authErr_invalid_invite'); return draw(); } body.invite = st.invite; }
+      st.busy = true; st.error = ''; draw();
+      let r;
+      try { r = await api('/api/auth/access', { method: 'POST', body }); } catch { st.busy = false; st.error = t('authErr_offline'); return draw(); }
+      st.busy = false;
+      if (r.ok) { setSession({ ...r.data, via: 'access' }); snackbar(t('authWelcome', { name: r.data.user.name || r.data.user.email, space: spaceLabel() })); return enterApp({ full: true }); }
+      if (r.data.error === 'no_team') { st.teamChoice = 'create'; st.error = t('authErr_no_team'); return draw(); }
+      if (r.data.error === 'choose_team') { st.need = 'choose_team'; st.teams = r.data.teams; return draw(); }
+      st.error = authErr(r.data.error); draw();
+    };
+    $$('[data-team]', el).forEach((b) => b.onclick = () => submit({ spaceId: b.dataset.team }));
+    $('#authForm', el).onsubmit = (e) => { e.preventDefault(); submit(); };
+  };
+  draw();
+}
 function hideAuth() { const el = $('#auth'); el.hidden = true; el.innerHTML = ''; document.body.classList.remove('auth-open'); }
 const spaceLabel = () => (!session ? t('modeLocal') : session.mode === 'work' ? `${t('modeWork')} · ${session.space.name}` : t('modePrivate'));
 const initials = () => { const n = (session?.user.name || session?.user.email || '?').trim(); return n.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''); };
@@ -1481,12 +1543,12 @@ async function viewAccount(root) {
     <section class="card">
       <h2 class="title-medium">${icon('badge')} ${esc(t('accountProfile'))}</h2>
       <form id="profileForm" class="inline-form" autocomplete="off">${textField('pName', t('authName'), s.user.name || '', 'inputmode="text"')}<button class="btn tonal" type="submit">${icon('save')}${esc(t('save'))}</button></form>
-      <h3 class="title-small">${esc(t('newPasswordTitle'))}</h3>
+      ${s.via === 'access' ? `<p class="banner ok-banner">${icon('verified_user')}<span>${esc(t('accessAccountNote', { email: s.user.email }))}</span></p>` : `<h3 class="title-small">${esc(t('newPasswordTitle'))}</h3>
       <p class="note">${esc(t('newPasswordHelp', { email: s.user.email }))}</p>
       <form id="pwForm" class="inline-form" autocomplete="off">
         <label class="text-field"><input id="pwOld" type="password" autocomplete="current-password" placeholder=" "><span>${esc(t('passwordOld'))}</span></label>
         <button class="btn tonal" type="submit">${icon('key')}${esc(t('newPasswordSend'))}</button>
-      </form>
+      </form>`}
       ${hasLocalData() ? `<h3 class="title-small">${esc(t('importLocalTitle'))}</h3><p class="note">${esc(t('importLocalHelp'))}</p><button class="btn outlined" id="importLocal">${icon('drive_file_move')}${esc(t('importLocal'))}</button>` : ''}
       <div class="actions account-danger">
         <button class="btn filled" id="logout">${icon('logout')}${esc(t('logout'))}</button>
@@ -1514,7 +1576,7 @@ async function viewAccount(root) {
     const r = await api('/api/auth/profile', { method: 'POST', body: { name } });
     if (r.ok) { session.user.name = name; setSession(session); snackbar(t('saved')); renderShell(); }
   };
-  $('#pwForm', root).onsubmit = async (e) => {
+  if ($('#pwForm', root)) $('#pwForm', root).onsubmit = async (e) => {
     e.preventDefault();
     const o = $('#pwOld', root).value;
     if (!o.trim()) return snackbar(t('authErr_invalid_credentials'));
@@ -1523,11 +1585,17 @@ async function viewAccount(root) {
     if (r.ok) e.target.reset();
   };
   $('#importLocal', root)?.addEventListener('click', () => { importLocalData(); snackbar(t('importLocalDone')); pushNow(); renderShell(); });
-  $('#logout', root).onclick = async () => { await pushNow(); try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* */ } clearInterval(pullTimer); clearSession(); location.hash = '#home'; showAuth(); };
+  $('#logout', root).onclick = async () => {
+    const viaAccess = s.via === 'access';
+    await pushNow(); try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* */ } clearInterval(pullTimer); clearSession();
+    if (viaAccess) { location.href = '/cdn-cgi/access/logout'; return; } // ukončí aj prihlásenie v Cloudflare Access
+    location.hash = '#home'; showAuth();
+  };
   $('#deleteAcc', root).onclick = async () => {
-    const pw = prompt(t('deleteAccountConfirm'));
+    const viaAccess = s.via === 'access';
+    const pw = prompt(t(viaAccess ? 'deleteAccountConfirmEmail' : 'deleteAccountConfirm'));
     if (!pw) return;
-    const r = await api('/api/auth/account', { method: 'DELETE', body: await credentials(s.user.email, pw) });
+    const r = await api('/api/auth/account', { method: 'DELETE', body: viaAccess ? { confirmEmail: pw } : await credentials(s.user.email, pw) });
     if (!r.ok) return snackbar(authErr(r.data.error));
     clearSession(); snackbar(t('accountDeleted')); showAuth();
   };

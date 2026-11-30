@@ -1,10 +1,13 @@
 import { SECURITY_HEADERS, csrfError } from './security.js';
 import { sendMail, passwordMail, resetMail, existsMail } from './mail.js';
+import { accessConfigured } from './access.js';
 
 // Účty, režimy (súkromný / pracovný), relácie a synchronizácia dát. Binding: env.DB (Cloudflare D1), env.EMAIL (Email Service).
 //
 // Heslá si používateľ nevolí: generuje ich server (≈ 99 bitov náhodnosti) a posiela na registrovaný e-mail.
 // Tým sa v aplikácii nemôžu objaviť firemné ani inde použité heslá a doručenie zároveň overí vlastníctvo e-mailu.
+// Režim Cloudflare Access (ACCESS_TEAM_DOMAIN + ACCESS_AUD): heslá sa nepoužívajú vôbec. Správca povolí e-maily v Cloudflare,
+// Access overí používateľa jednorazovým kódom a aplikácia prevezme overený e-mail (účet sa vytvorí pri prvom vstupe, kdf = 3).
 // Pri prihlásení klient posiela len kľúč key = SHA-256("3dpgw:v2:" + e-mail + ":" + heslo), nie heslo.
 // Server ukladá iba verifier = SHA-256(náhodná soľ || kľúč). Staršie účty (kdf = 1) používajú PBKDF2 kľúč „authKey“
 // až do prvého vygenerovania nového hesla. Relácia je náhodný token v HttpOnly cookie, v databáze je len jeho SHA-256.
@@ -146,13 +149,14 @@ async function startSession(db, userId, spaceId, secure) {
   return cookie(cookieName(secure), token, SESSION_DAYS * 86400, secure);
 }
 
-async function getSession(req, db) {
+async function getSession(req, db, access = null) {
   const token = readCookie(req, '__Host-sess') || readCookie(req, 'sess');
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const s = await one(db, `SELECT s.token_hash, s.user_id, s.space_id, s.expires_at, u.email, u.name AS user_name, sp.type, sp.name AS space_name, sp.invite_code, sp.data_rev, m.role, m.settings_rev
     FROM sessions s JOIN users u ON u.id = s.user_id JOIN spaces sp ON sp.id = s.space_id
     LEFT JOIN members m ON m.space_id = s.space_id AND m.user_id = s.user_id WHERE s.token_hash = ?`, await sha256(enc.encode(token)));
   if (!s || s.expires_at < now() || !s.role) return null; // vypršaná relácia alebo člen bol odobratý
+  if (access && s.email !== access.email) return null; // relácia patrí inému používateľovi než overil Access
   return s;
 }
 
@@ -198,7 +202,7 @@ async function resolveSpace(db, userId, body) {
 }
 
 // ---------- Hlavný router ----------
-export async function handleAccounts(req, env) {
+export async function handleAccounts(req, env, access = null) {
   const db = env.DB;
   if (!db) return err('accounts_unavailable', 503);
   const url = new URL(req.url);
@@ -208,6 +212,28 @@ export async function handleAccounts(req, env) {
   const csrf = csrfError(req, url);
   if (csrf) return err(csrf, 403);
   try {
+    // --- Cloudflare Access (prihlásenie bez hesla) ---
+    const viaAccess = accessConfigured(env);
+    if (path === '/api/auth/access' && req.method === 'GET') return json(viaAccess && access ? { enabled: true, email: access.email, name: access.name } : { enabled: false });
+    if (path === '/api/auth/access' && req.method === 'POST') {
+      if (!viaAccess || !access) return err('not_found', 404);
+      const b = await readJson(req, 8 * 1024);
+      let u = await one(db, 'SELECT id FROM users WHERE email = ?', access.email);
+      if (!u) {
+        // Prvý vstup: účet bez hesla (overovač je náhodný, heslom sa prihlásiť nedá).
+        u = { id: uuid() };
+        const salt = randomHex(16);
+        await run(db, 'INSERT INTO users (id, email, name, salt, verifier, created_at, kdf) VALUES (?, ?, ?, ?, ?, ?, 3)', u.id, access.email, cleanName(b.name || access.name), salt, randomHex(32), now());
+        await personalSpace(db, u.id);
+      }
+      const r = await resolveSpace(db, u.id, b);
+      if (r.error) return r.error;
+      const c = await startSession(db, u.id, r.spaceId, secure);
+      const s = await getSessionById(db, u.id, r.spaceId);
+      return json(meResponse(s, await teamsOf(db, u.id)), 200, { 'Set-Cookie': c });
+    }
+    if (viaAccess && ['/api/auth/register', '/api/auth/login', '/api/auth/reset', '/api/auth/reset/confirm', '/api/auth/password'].includes(path)) return err('use_access', 403);
+
     // --- Registrácia ---
     if (path === '/api/auth/register' && req.method === 'POST') {
       if (await overLimit(db, 'reg:' + ip, MAX_IP_REGISTRATIONS, IP_WINDOW_MS)) return err('too_many_attempts', 429);
@@ -294,7 +320,7 @@ export async function handleAccounts(req, env) {
       return json(meResponse(s, await teamsOf(db, u.id)), 200, { 'Set-Cookie': c });
     }
 
-    const s = await getSession(req, db);
+    const s = await getSession(req, db, access);
     if (path === '/api/auth/me') return s ? json(meResponse(s, await teamsOf(db, s.user_id))) : err('unauthorized', 401);
     if (!s) return err('unauthorized', 401);
     const admin = s.role === 'owner' || s.role === 'admin';
@@ -336,8 +362,12 @@ export async function handleAccounts(req, env) {
     if (path === '/api/auth/account' && req.method === 'DELETE') {
       const b = await readJson(req, 4096);
       const u = await one(db, 'SELECT salt, verifier, kdf FROM users WHERE id = ?', s.user_id);
-      if (await tooManyFails(db, 'pw:' + s.user_id, ip)) return err('too_many_attempts', 429);
-      if (!(await checkPassword(u, b))) { await recordFail(db, 'pw:' + s.user_id, ip); return err('invalid_credentials', 401); }
+      if (viaAccess) {
+        if (cleanEmail(b.confirmEmail) !== s.email) return err('confirm_email', 400);
+      } else {
+        if (await tooManyFails(db, 'pw:' + s.user_id, ip)) return err('too_many_attempts', 429);
+        if (!(await checkPassword(u, b))) { await recordFail(db, 'pw:' + s.user_id, ip); return err('invalid_credentials', 401); }
+      }
       // Tímy, ktoré používateľ vlastní: odovzdať ďalšiemu členovi, prázdne zmazať.
       for (const t of await all(db, "SELECT id FROM spaces WHERE owner_id = ? AND type = 'team'", s.user_id)) {
         const next = await one(db, "SELECT user_id FROM members WHERE space_id = ? AND user_id <> ? ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, joined_at LIMIT 1", t.id, s.user_id);

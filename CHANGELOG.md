@@ -7,6 +7,14 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-11-30
+
+### Pridané
+- **Prihlásenie cez Cloudflare Access** (zadarmo do 50 ľudí, bez vlastnej domény): správca povolí e-maily v Cloudflare, používateľ sa overí jednorazovým kódom od Cloudflare a aplikácia prevezme overený e-mail. Žiadne heslá – registrácia, prihlásenie heslom a obnova hesla sa v tomto režime vypnú; účet vznikne pri prvom vstupe.
+- Worker overuje podpis, publikum, vydavateľa a platnosť tokenu Access pri každej požiadavke na API; relácia platí len pre overenú osobu; odhlásenie ukončí aj prihlásenie v Access; pri vypršaní Access sa stránka obnoví a vypýta nový kód.
+- Prihlasovacia obrazovka pre Access (overený e-mail, výber režimu a tímu), účet bez sekcie hesla, zmazanie účtu potvrdením e-mailu.
+- Návod na nastavenie v README, testy `tests/access.test.js`.
+
 ## [1.9.0] - 2026-11-30
 
 ### Bezpečnosť
@@ -190,7 +198,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.1...v1.7.0
