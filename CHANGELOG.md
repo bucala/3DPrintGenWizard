@@ -7,6 +7,23 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-11-30
+
+### Bezpečnosť
+- **Heslá generuje server a posiela ich e-mailom** (Cloudflare Email Service). Používateľ si heslo nevolí, takže v aplikácii nemôžu byť firemné ani inde použité heslá; doručenie zároveň overí vlastníctvo e-mailu.
+- Registrácia bez poľa pre heslo; po registrácii sa prepne na prihlásenie s vyplneným e-mailom.
+- **Nové heslo** v Účte (po zadaní aktuálneho hesla sa vygeneruje nové a pošle e-mailom, ostatné zariadenia sa odhlásia) – nahrádza zmenu na vlastné heslo.
+- **Zabudnuté heslo:** jednorazový odkaz e-mailom (30 minút), nové heslo príde e-mailom, všetky relácie sa zrušia.
+- Registrácia ani obnova neprezradia, či e-mail už má účet; limity e-mailov na adresu a registrácií z IP.
+- Staršie účty s vlastným heslom sa prihlasujú ďalej, kým si nevygenerujú nové heslo.
+- Migrácia `0003_generated_passwords.sql`, modul `src/mail.js`, väzba `send_email` (`EMAIL`) a premenná `MAIL_FROM`; bez nastaveného e-mailu sú registrácia a obnova vypnuté.
+
+### Licencie
+- Licenčný audit celého projektu: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- Priložené licencie písiem (Roboto Flex – OFL 1.1, Material Symbols – Apache 2.0) a SpoolmanDB (MIT).
+- Súbory s parametrami z Bambu Studio a OrcaSlicer vedené pod AGPL-3.0 (`LICENSES/AGPL-3.0.txt`); v pätičke odkaz na zdrojový kód a licencie.
+- Materiály Bambu Lab bez licencie (obrázky a texty z Quick Start Guide) označené ako interné so zoznamom súborov na odstránenie.
+
 ## [1.8.0] - 2026-11-29
 
 ### Pridané
@@ -173,7 +190,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.6.0...v1.6.1

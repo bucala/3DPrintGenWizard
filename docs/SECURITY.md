@@ -22,8 +22,15 @@ Bezpečnostný audit (verzia 1.7.0, 29. 11. 2026) – rozsah: Worker a API (`src
 - Pozvánky majú 50 bitov náhodnosti; KV synchronizácia je end-to-end šifrovaná (AES-GCM), server nevidí kód ani obsah.
 - `npm audit`: 0 zraniteľností.
 
+## Heslá generované serverom (verzia 1.9.0)
+- Používateľ si heslo **nevolí** – server vygeneruje náhodné heslo (≈ 99 bitov) a pošle ho na registrovaný e-mail. V aplikácii sa tak nemôže objaviť firemné ani inde použité heslo a únik databázy alebo aplikácie neohrozí iné systémy.
+- Doručenie hesla e-mailom zároveň overí, že používateľ vlastní e-mailovú adresu (predtým sa dalo zaregistrovať s cudzím e-mailom).
+- Kompromis: heslo zostáva v e-mailovej schránke. Schránka je však aj tak kľúčom k účtu (obnova hesla), takže to riziko nezvyšuje; používateľ si heslo môže kedykoľvek vymeniť za nové (opäť vygenerované).
+- Obnova hesla: jednorazový odkaz (256-bitový token, v databáze len hash, platnosť 30 minút); nové heslo príde e-mailom a všetky relácie sa zrušia.
+- Registrácia aj obnova vracajú rovnakú odpoveď bez ohľadu na to, či účet existuje (žiadne zisťovanie registrovaných e-mailov); majiteľ existujúceho účtu dostane len upozornenie. Limit 3 e-maily na adresu a 10 registrácií z IP za hodinu.
+- Ak sa e-mail nepodarí odoslať, účet sa nevytvorí a pri obnove ostane pôvodné heslo.
+
 ## Známe obmedzenia
-- Registrácia prezradí, či e-mail už existuje (bežný kompromis kvôli použiteľnosti; zmiernené limitom registrácií z IP).
 - Limity sú v D1 (nie Cloudflare Rate Limiting) – stačia proti skúšaniu hesiel, nie proti distribuovanému útoku. Pre vyššiu ochranu zapni v Cloudflare *WAF → Rate limiting rules* pre `/api/auth/*`.
 
 ## Testy

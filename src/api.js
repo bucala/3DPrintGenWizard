@@ -2,6 +2,7 @@
 // Server nikdy nevidí kód ani obsah. Binding: env.SYNC (Workers KV).
 import { handleAccounts } from './accounts.js';
 import { SECURITY_HEADERS, csrfError } from './security.js';
+import { mailConfigured } from './mail.js';
 
 const MAX_BYTES = 1024 * 1024;
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -15,7 +16,7 @@ export async function handleApi(request, env) {
   if (csrf) return json({ error: csrf }, 403);
   if (/^\/api\/(auth|team|data)(\/|$)/.test(url.pathname)) return handleAccounts(request, env);
   const m = url.pathname.match(/^\/api\/sync\/([0-9a-f]{64})$/);
-  if (url.pathname === '/api/health') return json({ ok: true, sync: Boolean(env.SYNC), accounts: Boolean(env.DB) });
+  if (url.pathname === '/api/health') return json({ ok: true, sync: Boolean(env.SYNC), accounts: Boolean(env.DB), mail: mailConfigured(env) });
   if (!m) return json({ error: 'not_found' }, 404);
   if (!env.SYNC) return json({ error: 'sync_unavailable' }, 503);
   const key = `sync:${m[1]}`;

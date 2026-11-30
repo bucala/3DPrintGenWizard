@@ -9,7 +9,7 @@ validácia · kalibrácia s exportom do Bambu Studio · obrázkové návody · 1
 
 [![Live demo](https://img.shields.io/badge/▶_Spustiť_online-3dprintgenwizard.workers.dev-00AE42?style=for-the-badge&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 
-[![Verzia](https://img.shields.io/badge/verzia-1.8.0-107C41?style=flat-square)](CHANGELOG.md)
+[![Verzia](https://img.shields.io/badge/verzia-1.9.0-107C41?style=flat-square)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-E05735?style=flat-square)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosting-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://3dprintgenwizard.marcel-bucala.workers.dev)
 [![Fluent 2](https://img.shields.io/badge/UI-Fluent%202%20%2F%20Microsoft%20365-107C41?style=flat-square)](docs/DESIGN_SYSTEM.md)
@@ -246,7 +246,7 @@ Aplikácia je navrhnutá tak, aby po prvom načítaní takmer nezaťažovala Clo
 
 ## 📝 Verzie a changelog
 
-Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.8.0** sa zobrazuje v pätičke aplikácie.
+Projekt používa [sémantické verzovanie](https://semver.org/lang/cs/) a [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/). Aktuálna verzia **1.9.0** sa zobrazuje v pätičke aplikácie.
 
 ```bash
 # 1. zmeny zapisuj do sekcie [Unreleased] v CHANGELOG.md
@@ -280,15 +280,19 @@ Grafický import (*Súbor → Import → Import Configs…*) používa rovnaký 
 |:--|:--|:--|
 | Kalibračné profily, sklad cievok, údržba, počítadlá | len tvoje | **spoločné pre celý tím** |
 | Nastavenia (tlačiareň, AMS, tryska, materiál, jazyk, téma, filtre, kalkulačka, postup v návodoch) | tvoje | **tímové predvolené + tvoje odchýlky** |
-| Prístup | e-mail + heslo | e-mail + heslo, do tímu cez kód pozvánky |
+| Prístup | e-mail + vygenerované heslo | e-mail + vygenerované heslo, do tímu cez kód pozvánky |
 
 <details>
 <summary><b>Bezpečnosť účtov</b></summary>
 
-- Heslo neopúšťa prehliadač: z hesla a e-mailu sa odvodí kľúč PBKDF2-SHA256 (210 000 iterácií); server uloží len `SHA-256(soľ ‖ kľúč)`.
-- Relácia je náhodný 256-bitový token v cookie `HttpOnly; Secure; SameSite=Lax`, v databáze je len jeho hash; platnosť 30 dní, zmena hesla odhlási ostatné zariadenia.
-- Max. 10 neúspešných prihlásení za 15 minút, kontrola hlavičky `Origin` pri zápisoch.
-- Obnova zabudnutého hesla zatiaľ nie je (aplikácia neposiela e-maily).
+- **Heslo si používateľ nevolí.** Server ho vygeneruje (4 × 5 znakov, ≈ 99 bitov náhodnosti) a pošle na registrovaný e-mail cez Cloudflare Email Service. V aplikácii sa tak nikdy neobjaví firemné ani inde použité heslo a doručenie zároveň overí vlastníctvo e-mailu.
+- **Nové heslo** (Účet → Nové heslo) a **Zabudnuté heslo** (jednorazový odkaz e-mailom, platí 30 minút) vždy vygenerujú nové heslo a pošlú ho e-mailom; ostatné zariadenia sa odhlásia.
+- Pri prihlásení sa posiela len kľúč `SHA-256("3dpgw:v2:" ‖ e-mail ‖ heslo)`, server uloží len `SHA-256(soľ ‖ kľúč)`. Staršie účty s vlastným heslom (PBKDF2) fungujú, kým si nevygenerujú nové.
+- Registrácia ani obnova neprezradia, či e-mail už má účet; najviac 3 e-maily na adresu a 10 registrácií z IP za hodinu.
+- Relácia je náhodný 256-bitový token v cookie `__Host-sess` (`HttpOnly; Secure; SameSite=Lax`), v databáze je len jeho hash; platnosť 30 dní.
+- Limity pokusov o prihlásenie (e-mail aj IP), prísna CSP a ochrana pred CSRF – pozri [`docs/SECURITY.md`](docs/SECURITY.md).
+
+**Nastavenie e-mailu (Cloudflare Email Service):** doména v Cloudflare DNS → *Compute → Email Service → Email Sending → Onboard Domain* (vyžaduje plán Workers Paid na odosielanie ľubovoľným príjemcom) → premenná `MAIL_FROM` (napr. `noreply@tvoja-domena.sk`) vo Workeri. Väzba `EMAIL` je už v `wrangler*.jsonc`. Bez nastaveného e-mailu sú registrácia a obnova hesla vypnuté (prihlásenie existujúcich účtov funguje).
 
 </details>
 
@@ -319,7 +323,8 @@ python3 scripts/build_openprinttag.py /tmp/opt data/openprinttag.json
 - **Komunitné odporúčania** (`js/community.js`): [CNC Kitchen](https://www.cnckitchen.com/blog), [Ellis’ Print Tuning Guide](https://ellis3dp.com/Print-Tuning-Guide/), [SparkLab UNBC](https://sparklab.unbc.ca/?p=672), [fórum Bambu Lab](https://forum.bambulab.com) – každé odporúčanie v aplikácii odkazuje na konkrétny článok; profily nie sú oficiálnymi profilmi týchto autorov.
 - **Ďalšie databázy (iba odkazy):** [FilamentDB](https://filamentdb.app/#explorer) · [Filament Cheat Sheet](https://filamentcheatsheet.com/database/) · [3D Filament Profiles](https://3dfilamentprofiles.com/).
 - **Kalibračné rozsahy:** VYTISKNUTO.
-- **Ilustrácie** tlačiarní a krokov návodov pochádzajú z Quick Start Guide Bambu Lab (© Bambu Lab) a slúžia na osobné použitie s vlastnou tlačiarňou.
+- **Ilustrácie** tlačiarní a krokov návodov pochádzajú z Quick Start Guide Bambu Lab (© Bambu Lab). Projekt na ne nemá licenciu – sú určené len na interné použitie a pri výzve Bambu Lab sa odstránia (zoznam súborov v [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
+- **Licencia:** vlastný kód je pod MIT (`LICENSE`). Súbory s parametrami z Bambu Studio a OrcaSlicer (`js/studio-profiles.js`, `data/filament-profiles.json`, `assets/calibration/*.3mf`) sú vedené pod AGPL-3.0 (`LICENSES/AGPL-3.0.txt`). Písma: Roboto Flex (OFL 1.1), Material Symbols (Apache 2.0). Úplný súpis a výsledok licenčného auditu: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - Teplotné rozsahy v znalostnej báze sú orientačné – vždy over údaje na cievke filamentu.
 
 <details>
@@ -332,4 +337,4 @@ Run `npm start` locally, `npm test` for tests and `npm run deploy` to deploy.
 
 </details>
 
-<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.8.0</a></sub></div>
+<div align="center"><sub>Vytvorené pre majiteľov Bambu Lab H2S a A1 · <a href="CHANGELOG.md">v1.9.0</a></sub></div>

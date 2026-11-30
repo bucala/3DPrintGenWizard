@@ -1,10 +1,13 @@
 import { SECURITY_HEADERS, csrfError } from './security.js';
+import { sendMail, passwordMail, resetMail, existsMail } from './mail.js';
 
-// Účty, režimy (súkromný / pracovný), relácie a synchronizácia dát. Binding: env.DB (Cloudflare D1).
+// Účty, režimy (súkromný / pracovný), relácie a synchronizácia dát. Binding: env.DB (Cloudflare D1), env.EMAIL (Email Service).
 //
-// Heslo nikdy neopúšťa prehliadač: klient z neho odvodí authKey = PBKDF2-SHA256(heslo, e-mail, 210 000 iterácií)
-// a server ukladá iba verifier = SHA-256(náhodná soľ || authKey). Relácia je náhodný token v HttpOnly cookie,
-// v databáze je uložený len jeho SHA-256.
+// Heslá si používateľ nevolí: generuje ich server (≈ 99 bitov náhodnosti) a posiela na registrovaný e-mail.
+// Tým sa v aplikácii nemôžu objaviť firemné ani inde použité heslá a doručenie zároveň overí vlastníctvo e-mailu.
+// Pri prihlásení klient posiela len kľúč key = SHA-256("3dpgw:v2:" + e-mail + ":" + heslo), nie heslo.
+// Server ukladá iba verifier = SHA-256(náhodná soľ || kľúč). Staršie účty (kdf = 1) používajú PBKDF2 kľúč „authKey“
+// až do prvého vygenerovania nového hesla. Relácia je náhodný token v HttpOnly cookie, v databáze je len jeho SHA-256.
 
 const SESSION_DAYS = 30;
 const MAX_FAILS = 10;
@@ -17,6 +20,9 @@ const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // Obmedzenie z jednej IP adresy (proti skúšaniu hesiel naprieč účtami a hromadnej registrácii).
 const MAX_IP_FAILS = 30;
 const MAX_IP_REGISTRATIONS = 10;
+const MAX_MAILS_PER_ADDRESS = 3; // e-mailov na jednu adresu za hodinu (proti zneužitiu na spam)
+const RESET_MINUTES = 30;
+const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const IP_WINDOW_MS = 60 * 60 * 1000;
 // Na HTTPS cookie s prefixom __Host- (len táto doména, Secure, Path=/), lokálne bez prefixu.
 const cookieName = (secure) => (secure ? '__Host-sess' : 'sess');
@@ -57,6 +63,31 @@ async function verifierFor(saltHex, authKey) {
   buf.set(key, salt.length);
   return sha256(buf);
 }
+
+/** Vygenerované heslo: 4 × 5 znakov bez zameniteľných (0/o, 1/l/i), ≈ 99 bitov náhodnosti. */
+export function generatePassword() {
+  const out = [];
+  while (out.length < 20) {
+    for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 248 && out.length < 20) out.push(PASSWORD_ALPHABET[b % PASSWORD_ALPHABET.length]); // 248 = 8 × 31, bez skreslenia
+  }
+  return out.join('').replace(/(.{5})(?=.)/g, '$1-');
+}
+/** Kľúč z vygenerovaného hesla – rovnaký výpočet robí klient pri prihlásení. */
+export const passwordKey = (email, password) => sha256(enc.encode(`3dpgw:v2:${cleanEmail(email)}:${String(password).trim()}`));
+const keyFor = (u, b) => (u.kdf === 2 ? b.key : b.authKey);
+async function checkPassword(u, b) {
+  const k = keyFor(u, b);
+  return validKey(k) && timingSafeEqual(await verifierFor(u.salt, k), u.verifier);
+}
+async function setGeneratedPassword(db, userId, email) {
+  const password = generatePassword();
+  const salt = randomHex(16);
+  await run(db, 'UPDATE users SET salt = ?, verifier = ?, kdf = 2 WHERE id = ?', salt, await verifierFor(salt, await passwordKey(email, password)), userId);
+  return password;
+}
+const appUrl = (url) => `${url.origin}/`;
+// Lokálny vývoj (wrangler dev, MAIL_DEV=1): heslo sa vráti aj v odpovedi kvôli automatickým testom. Na produkcii nikdy.
+const devEcho = (env, url, password) => (env.MAIL_DEV === '1' && ['localhost', '127.0.0.1'].includes(url.hostname) ? { devPassword: password } : {});
 
 function inviteCode() {
   const b = crypto.getRandomValues(new Uint8Array(10));
@@ -183,29 +214,78 @@ export async function handleAccounts(req, env) {
       const b = await readJson(req, 8 * 1024);
       const email = cleanEmail(b.email);
       if (!validEmail(email)) return err('invalid_email', 400);
-      if (!validKey(b.authKey)) return err('invalid_key', 400);
-      if (await one(db, 'SELECT id FROM users WHERE email = ?', email)) return err('email_taken', 409);
       if (b.mode === 'work' && !b.invite && !cleanName(b.createTeam)) return err('team_name_required', 400);
       if (b.mode === 'work' && b.invite && !(await one(db, "SELECT id FROM spaces WHERE invite_code = ? AND type = 'team'", normInvite(b.invite)))) return err('invalid_invite', 404);
-      const userId = uuid();
-      const salt = randomHex(16);
-      await run(db, 'INSERT INTO users (id, email, name, salt, verifier, created_at) VALUES (?, ?, ?, ?, ?, ?)', userId, email, cleanName(b.name), salt, await verifierFor(salt, b.authKey), now());
       await bump(db, 'reg:' + ip, IP_WINDOW_MS);
-      await personalSpace(db, userId);
-      const r = await resolveSpace(db, userId, b);
-      if (r.error) return r.error;
-      const c = await startSession(db, userId, r.spaceId, secure);
-      const s = await getSessionById(db, userId, r.spaceId);
-      return json(meResponse(s, await teamsOf(db, userId)), 201, { 'Set-Cookie': c });
+      const sent = json({ ok: true, sent: true }, 202);
+      // Existujúci účet: rovnaká odpoveď (neprezradí, že e-mail je registrovaný), majiteľ dostane upozornenie.
+      if (await one(db, 'SELECT id FROM users WHERE email = ?', email)) {
+        if (!(await overLimit(db, 'mail:' + email, MAX_MAILS_PER_ADDRESS, IP_WINDOW_MS))) {
+          await bump(db, 'mail:' + email, IP_WINDOW_MS);
+          await sendMail(env, { to: email, ...existsMail({ appUrl: appUrl(url) }) }).catch(() => {});
+        }
+        return sent;
+      }
+      const userId = uuid();
+      const password = generatePassword();
+      const salt = randomHex(16);
+      await run(db, 'INSERT INTO users (id, email, name, salt, verifier, created_at, kdf) VALUES (?, ?, ?, ?, ?, ?, 2)', userId, email, cleanName(b.name), salt, await verifierFor(salt, await passwordKey(email, password)), now());
+      try {
+        await personalSpace(db, userId);
+        const r = await resolveSpace(db, userId, b);
+        if (r.error) throw Object.assign(new Error('space'), { response: r.error });
+        await sendMail(env, { to: email, ...passwordMail({ email, password, appUrl: appUrl(url), reason: 'register' }) });
+      } catch (e) {
+        // Bez doručeného hesla by účet nebol použiteľný – vrátime všetko späť.
+        await run(db, 'DELETE FROM spaces WHERE owner_id = ?', userId); // nový používateľ vlastní len práve vytvorené priestory
+        await run(db, 'DELETE FROM users WHERE id = ?', userId);
+        if (e.response) return e.response;
+        throw e;
+      }
+      await bump(db, 'mail:' + email, IP_WINDOW_MS);
+      return json({ ok: true, sent: true, ...devEcho(env, url, password) }, 202);
+    }
+    // --- Zabudnuté heslo: odkaz e-mailom (vždy rovnaká odpoveď, neprezradí existenciu účtu) ---
+    if (path === '/api/auth/reset' && req.method === 'POST') {
+      const b = await readJson(req, 4096);
+      const email = cleanEmail(b.email);
+      if (!validEmail(email)) return err('invalid_email', 400);
+      if (await overLimit(db, 'rst:' + ip, MAX_IP_FAILS, IP_WINDOW_MS)) return err('too_many_attempts', 429);
+      await bump(db, 'rst:' + ip, IP_WINDOW_MS);
+      const u = await one(db, 'SELECT id FROM users WHERE email = ?', email);
+      if (u && !(await overLimit(db, 'mail:' + email, MAX_MAILS_PER_ADDRESS, IP_WINDOW_MS))) {
+        const token = randomHex(32);
+        await db.batch([
+          db.prepare('DELETE FROM password_resets WHERE user_id = ? OR expires_at < ?').bind(u.id, now()),
+          db.prepare('INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256(enc.encode(token)), u.id, now(), now() + RESET_MINUTES * 60000),
+        ]);
+        await bump(db, 'mail:' + email, IP_WINDOW_MS);
+        await sendMail(env, { to: email, ...resetMail({ link: `${appUrl(url)}#reset=${token}` }) });
+        return json({ ok: true, sent: true, ...(env.MAIL_DEV === '1' && ['localhost', '127.0.0.1'].includes(url.hostname) ? { devToken: token } : {}) }, 202);
+      }
+      return json({ ok: true, sent: true }, 202);
+    }
+    if (path === '/api/auth/reset/confirm' && req.method === 'POST') {
+      const b = await readJson(req, 4096);
+      if (!/^[0-9a-f]{64}$/.test(String(b.token || ''))) return err('invalid_token', 400);
+      const r = await one(db, 'SELECT p.user_id, p.expires_at, u.email FROM password_resets p JOIN users u ON u.id = p.user_id WHERE p.token_hash = ?', await sha256(enc.encode(b.token)));
+      if (!r || r.expires_at < now()) return err('invalid_token', 400);
+      const password = await setGeneratedPassword(db, r.user_id, r.email);
+      await db.batch([
+        db.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(r.user_id),
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(r.user_id),
+      ]);
+      await sendMail(env, { to: r.email, ...passwordMail({ email: r.email, password, appUrl: appUrl(url), reason: 'reset' }) });
+      return json({ ok: true, sent: true, email: r.email, ...devEcho(env, url, password) });
     }
     // --- Prihlásenie ---
     if (path === '/api/auth/login' && req.method === 'POST') {
       const b = await readJson(req, 8 * 1024);
       const email = cleanEmail(b.email);
-      if (!validEmail(email) || !validKey(b.authKey)) return err('invalid_credentials', 401);
+      if (!validEmail(email) || !(validKey(b.key) || validKey(b.authKey))) return err('invalid_credentials', 401);
       if (await tooManyFails(db, email, ip)) return err('too_many_attempts', 429);
-      const u = await one(db, 'SELECT id, salt, verifier FROM users WHERE email = ?', email);
-      if (!u || !timingSafeEqual(await verifierFor(u.salt, b.authKey), u.verifier)) { await recordFail(db, email, ip); return err('invalid_credentials', 401); }
+      const u = await one(db, 'SELECT id, salt, verifier, kdf FROM users WHERE email = ?', email);
+      if (!u || !(await checkPassword(u, b))) { await recordFail(db, email, ip); return err('invalid_credentials', 401); }
       await run(db, 'DELETE FROM login_attempts WHERE k = ?', email);
       const r = await resolveSpace(db, u.id, b);
       if (r.error) return r.error;
@@ -224,16 +304,21 @@ export async function handleAccounts(req, env) {
       return json({ ok: true }, 200, { 'Set-Cookie': cookie(cookieName(secure), '', 0, secure) });
     }
     if (path === '/api/auth/password' && req.method === 'POST') {
+      // Vlastné heslo si nastaviť nedá – server vygeneruje nové a pošle ho e-mailom (overí sa aktuálne heslo).
       const b = await readJson(req, 4096);
-      const u = await one(db, 'SELECT salt, verifier FROM users WHERE id = ?', s.user_id);
+      const u = await one(db, 'SELECT salt, verifier, kdf FROM users WHERE id = ?', s.user_id);
       if (await tooManyFails(db, 'pw:' + s.user_id, ip)) return err('too_many_attempts', 429);
-      if (!validKey(b.oldKey) || !validKey(b.newKey) || !timingSafeEqual(await verifierFor(u.salt, b.oldKey), u.verifier)) { await recordFail(db, 'pw:' + s.user_id, ip); return err('invalid_credentials', 401); }
-      const salt = randomHex(16);
-      await db.batch([
-        db.prepare('UPDATE users SET salt = ?, verifier = ? WHERE id = ?').bind(salt, await verifierFor(salt, b.newKey), s.user_id),
-        db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').bind(s.user_id, s.token_hash),
-      ]);
-      return json({ ok: true });
+      if (!(await checkPassword(u, b))) { await recordFail(db, 'pw:' + s.user_id, ip); return err('invalid_credentials', 401); }
+      const old = u;
+      const password = await setGeneratedPassword(db, s.user_id, s.email);
+      try {
+        await sendMail(env, { to: s.email, ...passwordMail({ email: s.email, password, appUrl: appUrl(url), reason: 'renew' }) });
+      } catch (e) {
+        await run(db, 'UPDATE users SET salt = ?, verifier = ?, kdf = ? WHERE id = ?', old.salt, old.verifier, old.kdf, s.user_id); // bez e-mailu ostáva staré heslo
+        throw e;
+      }
+      await run(db, 'DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', s.user_id, s.token_hash);
+      return json({ ok: true, sent: true, ...devEcho(env, url, password) });
     }
     if (path === '/api/auth/profile' && req.method === 'POST') {
       const b = await readJson(req, 4096);
@@ -250,9 +335,9 @@ export async function handleAccounts(req, env) {
     }
     if (path === '/api/auth/account' && req.method === 'DELETE') {
       const b = await readJson(req, 4096);
-      const u = await one(db, 'SELECT salt, verifier FROM users WHERE id = ?', s.user_id);
+      const u = await one(db, 'SELECT salt, verifier, kdf FROM users WHERE id = ?', s.user_id);
       if (await tooManyFails(db, 'pw:' + s.user_id, ip)) return err('too_many_attempts', 429);
-      if (!validKey(b.authKey) || !timingSafeEqual(await verifierFor(u.salt, b.authKey), u.verifier)) { await recordFail(db, 'pw:' + s.user_id, ip); return err('invalid_credentials', 401); }
+      if (!(await checkPassword(u, b))) { await recordFail(db, 'pw:' + s.user_id, ip); return err('invalid_credentials', 401); }
       // Tímy, ktoré používateľ vlastní: odovzdať ďalšiemu členovi, prázdne zmazať.
       for (const t of await all(db, "SELECT id FROM spaces WHERE owner_id = ? AND type = 'team'", s.user_id)) {
         const next = await one(db, "SELECT user_id FROM members WHERE space_id = ? AND user_id <> ? ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, joined_at LIMIT 1", t.id, s.user_id);

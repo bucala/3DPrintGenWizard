@@ -16,7 +16,7 @@ import { costEstimate, gramsFromLength, maintenanceStatus, newSyncCode, validCod
 import { nfcSupported, scanNfc } from './nfc.js';
 import { profilesFor, recommend } from './filament-profiles.js';
 import { PRINTER_TIPS, PROCESS_PROFILES, COMMUNITY_SOURCES, COMMUNITY_LINKS, buildProcessPreset } from './community.js';
-import { deriveAuthKey, api, PERSONAL_KEYS, PERSONAL_PREFIXES, SHARED_KEYS, isPersonalKey, readCollections, writeCollections, diffCollections, applyRemote, personalOverrides, effectiveSettings } from './account.js';
+import { credentials, api, PERSONAL_KEYS, PERSONAL_PREFIXES, SHARED_KEYS, isPersonalKey, readCollections, writeCollections, diffCollections, applyRemote, personalOverrides, effectiveSettings } from './account.js';
 
 // ---------- Pomocné funkcie ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1339,8 +1339,9 @@ function showAuth(opts = {}) {
       <form id="authForm" autocomplete="on" novalidate>
         ${reg ? `<label class="text-field"><input id="aName" name="name" type="text" autocomplete="name" placeholder=" " value="${esc(st.name || '')}"><span>${esc(t('authName'))}</span></label>` : ''}
         <label class="text-field"><input id="aEmail" name="email" type="email" autocomplete="username" required placeholder=" " value="${esc(st.email || '')}"><span>${esc(t('authEmail'))}</span></label>
-        <label class="text-field"><input id="aPass" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="8" placeholder=" "><span>${esc(t('authPassword'))}</span></label>
-        ${reg ? `<label class="text-field"><input id="aPass2" type="password" autocomplete="new-password" required placeholder=" "><span>${esc(t('authPassword2'))}</span></label>` : ''}
+        ${reg ? `<p class="banner">${icon('key')}<span>${esc(t('authGeneratedInfo'))}</span></p>`
+          : `<label class="text-field"><input id="aPass" name="password" type="password" autocomplete="current-password" required placeholder=" "><span>${esc(t('authPassword'))}</span></label>`}
+        ${st.info ? `<p class="banner ok-banner" role="status">${icon('mark_email_read')}<span>${esc(st.info)}</span></p>` : ''}
         ${work && (reg || st.need === 'no_team') ? `
           <div class="team-pick" role="radiogroup">
             <label class="check-row"><input type="radio" name="tchoice" value="create" ${st.teamChoice !== 'join' ? 'checked' : ''}> ${esc(t('teamCreate'))}</label>
@@ -1352,7 +1353,8 @@ function showAuth(opts = {}) {
         ${work && !reg && st.need !== 'no_team' ? `<details class="auth-more"><summary>${esc(t('teamJoinAtLogin'))}</summary><label class="text-field"><input id="aInvite" type="text" autocapitalize="characters" placeholder=" " value="${esc(st.invite || '')}"><span>${esc(t('teamInvite'))}</span></label></details>` : ''}
         ${st.need === 'choose_team' ? `<p class="label-large">${esc(t('teamChoose'))}</p><div class="team-list">${st.teams.map((tm) => `<button type="button" class="btn tonal" data-team="${tm.id}">${icon('groups')}${esc(tm.name)}</button>`).join('')}</div>` : ''}
         <p class="auth-error" id="authError" role="alert">${esc(st.error || '')}</p>
-        <button class="btn filled auth-submit" type="submit" ${st.busy ? 'disabled' : ''}>${icon(reg ? 'person_add' : 'login')}${esc(t(reg ? 'authRegister' : 'authLogin'))}${st.busy ? ' …' : ''}</button>
+        <button class="btn filled auth-submit" type="submit" ${st.busy ? 'disabled' : ''}>${icon(reg ? 'person_add' : 'login')}${esc(t(reg ? 'authRegisterSend' : 'authLogin'))}${st.busy ? ' …' : ''}</button>
+        ${!reg ? `<button class="btn text small" id="authForgot" type="button">${icon('lock_reset')}${esc(t('authForgot'))}</button>` : ''}
       </form>
       <p class="note">${icon('lock')} ${esc(t('authPrivacy'))}</p>
       <button class="btn text" id="authLocal" type="button">${icon('phonelink_lock')}${esc(t('authLocal'))}</button>
@@ -1363,6 +1365,16 @@ function showAuth(opts = {}) {
     $('#authLang', el).onclick = () => { keep(); setLang(getLang() === 'sk' ? 'en' : 'sk'); globalStore.set('lang', getLang()); draw(); };
     $('#authLocal', el).onclick = () => { globalStore.set('localMode', '1'); localMode = true; clearSession(); enterApp(); };
     $$('[data-team]', el).forEach((b) => b.onclick = () => submit({ spaceId: b.dataset.team }));
+    const forgot = $('#authForgot', el);
+    if (forgot) forgot.onclick = async () => {
+      keep();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((st.email || '').trim())) { st.error = t('authErr_invalid_email'); st.info = ''; return draw(); }
+      let r;
+      try { r = await api('/api/auth/reset', { method: 'POST', body: { email: st.email } }); } catch { st.error = t('authErr_offline'); return draw(); }
+      st.error = r.ok ? '' : authErr(r.data.error);
+      st.info = r.ok ? t('authResetSent', { email: st.email.trim() }) : '';
+      draw();
+    };
     $('#authForm', el).onsubmit = (e) => { e.preventDefault(); submit(); };
     $('#aEmail', el)?.focus();
   };
@@ -1376,25 +1388,40 @@ function showAuth(opts = {}) {
     keep();
     const pass = $('#aPass', el)?.value || st.pass || '';
     const reg = st.action === 'register';
-    const fail = (msg) => { st.error = msg; st.busy = false; st.pass = ''; draw(); };
+    const fail = (msg) => { st.error = msg; st.busy = false; st.pass = ''; st.info = ''; draw(); };
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((st.email || '').trim())) return fail(t('authErr_invalid_email'));
-    if (pass.length < 8) return fail(t('authErr_short_password'));
-    if (reg && pass !== $('#aPass2', el)?.value) return fail(t('authErr_password_mismatch'));
-    st.busy = true; st.error = ''; st.pass = pass; draw();
-    const authKey = await deriveAuthKey(st.email, pass);
-    const body = { email: st.email, authKey, mode: st.mode, name: st.name, ...extra };
+    if (!reg && !pass.trim()) return fail(t('authErr_invalid_credentials'));
+    st.busy = true; st.error = ''; st.info = ''; st.pass = pass; draw();
+    const body = { email: st.email, mode: st.mode, name: st.name, ...(reg ? {} : await credentials(st.email, pass)), ...extra };
     if (st.mode === 'work' && (reg || st.need === 'no_team')) {
       if (st.teamChoice === 'join') body.invite = st.invite; else body.createTeam = st.teamName;
       if (st.teamChoice === 'join' ? !st.invite : !(st.teamName || '').trim()) return fail(t(st.teamChoice === 'join' ? 'authErr_invalid_invite' : 'authErr_team_name_required'));
     } else if (st.mode === 'work' && st.invite) body.invite = st.invite;
     let r;
     try { r = await api(reg ? '/api/auth/register' : '/api/auth/login', { method: 'POST', body }); } catch { return fail(t('authErr_offline')); }
+    if (r.ok && reg) {
+      // Heslo prišlo e-mailom – prepnúť na prihlásenie s vyplneným e-mailom.
+      Object.assign(st, { action: 'login', busy: false, pass: '', error: '', need: null, info: t('authRegistered', { email: st.email.trim() }) });
+      if (r.data.devPassword) st.devPassword = r.data.devPassword; // iba lokálny vývoj (MAIL_DEV)
+      return draw();
+    }
     if (r.ok) { st.pass = ''; setSession(r.data); snackbar(t('authWelcome', { name: r.data.user.name || r.data.user.email, space: spaceLabel() })); return enterApp({ full: true }); }
     if (r.data.error === 'no_team') { st.need = 'no_team'; st.busy = false; st.error = t('authErr_no_team'); return draw(); }
     if (r.data.error === 'choose_team') { st.need = 'choose_team'; st.teams = r.data.teams; st.busy = false; st.error = ''; return draw(); }
     fail(authErr(r.data.error));
   };
   draw();
+}
+/** Odkaz z e-mailu „Zabudnuté heslo“: potvrdenie vygeneruje nové heslo a pošle ho e-mailom. */
+async function handleResetLink() {
+  const m = location.hash.match(/^#reset=([0-9a-f]{64})$/);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search); // token neostane v histórii ani v adrese
+  let r;
+  try { r = await api('/api/auth/reset/confirm', { method: 'POST', body: { token: m[1] } }); } catch { r = { ok: false, data: { error: 'offline' } }; }
+  clearSession();
+  showAuth(r.ok ? { email: r.data.email, info: t('authResetDone', { email: r.data.email }) } : { error: authErr(r.data.error) });
+  return true;
 }
 function hideAuth() { const el = $('#auth'); el.hidden = true; el.innerHTML = ''; document.body.classList.remove('auth-open'); }
 const spaceLabel = () => (!session ? t('modeLocal') : session.mode === 'work' ? `${t('modeWork')} · ${session.space.name}` : t('modePrivate'));
@@ -1454,11 +1481,11 @@ async function viewAccount(root) {
     <section class="card">
       <h2 class="title-medium">${icon('badge')} ${esc(t('accountProfile'))}</h2>
       <form id="profileForm" class="inline-form" autocomplete="off">${textField('pName', t('authName'), s.user.name || '', 'inputmode="text"')}<button class="btn tonal" type="submit">${icon('save')}${esc(t('save'))}</button></form>
-      <h3 class="title-small">${esc(t('changePassword'))}</h3>
-      <form id="pwForm" autocomplete="off">
+      <h3 class="title-small">${esc(t('newPasswordTitle'))}</h3>
+      <p class="note">${esc(t('newPasswordHelp', { email: s.user.email }))}</p>
+      <form id="pwForm" class="inline-form" autocomplete="off">
         <label class="text-field"><input id="pwOld" type="password" autocomplete="current-password" placeholder=" "><span>${esc(t('passwordOld'))}</span></label>
-        <div class="triple two"><label class="text-field"><input id="pwNew" type="password" autocomplete="new-password" placeholder=" "><span>${esc(t('passwordNew'))}</span></label><label class="text-field"><input id="pwNew2" type="password" autocomplete="new-password" placeholder=" "><span>${esc(t('authPassword2'))}</span></label></div>
-        <button class="btn tonal" type="submit">${icon('key')}${esc(t('changePassword'))}</button>
+        <button class="btn tonal" type="submit">${icon('key')}${esc(t('newPasswordSend'))}</button>
       </form>
       ${hasLocalData() ? `<h3 class="title-small">${esc(t('importLocalTitle'))}</h3><p class="note">${esc(t('importLocalHelp'))}</p><button class="btn outlined" id="importLocal">${icon('drive_file_move')}${esc(t('importLocal'))}</button>` : ''}
       <div class="actions account-danger">
@@ -1489,11 +1516,10 @@ async function viewAccount(root) {
   };
   $('#pwForm', root).onsubmit = async (e) => {
     e.preventDefault();
-    const o = $('#pwOld', root).value, n = $('#pwNew', root).value;
-    if (n.length < 8) return snackbar(t('authErr_short_password'));
-    if (n !== $('#pwNew2', root).value) return snackbar(t('authErr_password_mismatch'));
-    const r = await api('/api/auth/password', { method: 'POST', body: { oldKey: await deriveAuthKey(s.user.email, o), newKey: await deriveAuthKey(s.user.email, n) } });
-    snackbar(r.ok ? t('passwordChanged') : authErr(r.data.error));
+    const o = $('#pwOld', root).value;
+    if (!o.trim()) return snackbar(t('authErr_invalid_credentials'));
+    const r = await api('/api/auth/password', { method: 'POST', body: await credentials(s.user.email, o) });
+    snackbar(r.ok ? t('newPasswordSent', { email: s.user.email }) : authErr(r.data.error));
     if (r.ok) e.target.reset();
   };
   $('#importLocal', root)?.addEventListener('click', () => { importLocalData(); snackbar(t('importLocalDone')); pushNow(); renderShell(); });
@@ -1501,7 +1527,7 @@ async function viewAccount(root) {
   $('#deleteAcc', root).onclick = async () => {
     const pw = prompt(t('deleteAccountConfirm'));
     if (!pw) return;
-    const r = await api('/api/auth/account', { method: 'DELETE', body: { authKey: await deriveAuthKey(s.user.email, pw) } });
+    const r = await api('/api/auth/account', { method: 'DELETE', body: await credentials(s.user.email, pw) });
     if (!r.ok) return snackbar(authErr(r.data.error));
     clearSession(); snackbar(t('accountDeleted')); showAuth();
   };
@@ -1835,7 +1861,7 @@ function renderShell() {
   $('#cmdKbd').textContent = isMac ? '⌘ K' : 'Ctrl K';
   $('#cmdBtn').setAttribute('aria-label', `${t('cmdSearch')} (${isMac ? '⌘' : 'Ctrl'}+K)`);
   $('#cmdIcon').setAttribute('aria-label', t('cmdSearch'));
-  $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version"><a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${icon('new_releases')} v${VERSION} · Changelog</a> · <a href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a> · <button class="btn text small" id="updBtn" type="button">${icon('system_update')}${esc(t('updateCheck'))}</button></p>`;
+  $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version"><a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${icon('new_releases')} v${VERSION} · Changelog</a> · <a href="${REPO_URL}" target="_blank" rel="noopener">${esc(t('sourceCode'))}</a> · <a href="${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">${esc(t('licenses'))}</a> · <button class="btn text small" id="updBtn" type="button">${icon('system_update')}${esc(t('updateCheck'))}</button></p>`;
   $('#updBtn').onclick = checkForUpdate;
   $('#nav').innerHTML = ROUTES.map((x) => `<a href="#${x.id}" class="nav-item ${x.id === r ? 'active' : ''}" ${x.id === r ? 'aria-current="page"' : ''}><span class="nav-ind">${icon(x.icon, x.id === r ? 'fill' : '')}</span><span class="nav-label">${esc(t(x.label))}</span></a>`).join('');
   const main = $('#main');
@@ -1858,7 +1884,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   loadState();
   setLang(store.get('lang', globalStore.get('lang', 'sk')));
   applyTheme(store.get('theme', ''));
-  window.addEventListener('hashchange', () => { toggleMenu(false); if (route() !== 'wizard') state.prefillNote = ''; renderShell(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { if (location.hash.startsWith('#reset=')) { handleResetLink(); return; } toggleMenu(false); if (route() !== 'wizard') state.prefillNote = ''; renderShell(); window.scrollTo(0, 0); });
   $('#lang').addEventListener('click', () => { setLang(getLang() === 'sk' ? 'en' : 'sk'); store.set('lang', getLang()); globalStore.set('lang', getLang()); renderShell(); });
   $('#accountBtn').addEventListener('click', () => { location.hash = '#account'; });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') maybePull(); else pushNow({ keepalive: true }); });
@@ -1880,7 +1906,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   $('#cmdBtn').onclick = openCommand;
   $('#cmdIcon').onclick = openCommand;
-  if (session || localMode) enterApp(); else showAuth();
+  if (await handleResetLink()) { /* prihlasovacia obrazovka s výsledkom obnovy */ } else if (session || localMode) enterApp(); else showAuth();
   registerServiceWorker();
 });
 

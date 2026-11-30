@@ -6,7 +6,8 @@
   3. KOMUNITA   – SpoolmanDB (komunitná databáza filamentov, MIT).
 
 Údaje výrobcu z OpenPrintTag (teploty, sušenie) ostávajú v data/openprinttag.json.
-Preberajú sa len číselné parametre (fakty) s uvedením zdroja.
+Preberajú sa len číselné parametre (fakty) s uvedením zdroja. Výsledný súbor je kvôli presetom Bambu Studio
+a OrcaSlicer (AGPL-3.0) vedený pod AGPL-3.0, údaje SpoolmanDB pod MIT – pozri THIRD_PARTY_NOTICES.md.
 
 Použitie:
   python3 -I scripts/build_filament_profiles.py <BambuStudio profiles/BBL> <OrcaSlicer resources/profiles/OrcaFilamentLibrary> <SpoolmanDB> data/openprinttag.json data/filament-profiles.json [bambu_studio_version]
@@ -169,6 +170,7 @@ for f in sorted(glob.glob(os.path.join(spool_dir, 'filaments', '*.json'))):
                 spoolman.append(e)
 
 out = {
+    'license': 'AGPL-3.0-only (Bambu Studio, OrcaSlicer) + MIT (SpoolmanDB) – see THIRD_PARTY_NOTICES.md',
     'generated': date.today().isoformat(),
     'sources': {
         'bbl': {'name': 'Bambu Studio – systémové presety', 'version': bs_version, 'url': 'https://github.com/bambulab/BambuStudio/tree/master/resources/profiles/BBL/filament', 'kind': 'official'},

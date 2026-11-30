@@ -12,6 +12,16 @@ export async function deriveAuthKey(email, password, iterations = PBKDF2_ITERATI
   return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Kľúč z vygenerovaného hesla (rovnaký výpočet robí server). Heslo samotné sa pri prihlásení neposiela. */
+export async function derivePasswordKey(email, password) {
+  const data = new TextEncoder().encode(`3dpgw:v2:${String(email).trim().toLowerCase()}:${String(password).trim()}`);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+/** Overovacie údaje: nový kľúč + kľúč staršieho typu (PBKDF2) pre účty, ktoré ešte majú vlastné heslo. */
+export async function credentials(email, password) {
+  return { key: await derivePasswordKey(email, password), authKey: await deriveAuthKey(email, password) };
+}
+
 export async function api(path, { method = 'GET', body, keepalive = false } = {}) {
   const res = await fetch(path.replace(/^\//, ''), {
     method,

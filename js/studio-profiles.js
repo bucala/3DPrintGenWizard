@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only – hodnoty prevzaté zo systémových profilov Bambu Studio (AGPL-3.0), pozri THIRD_PARTY_NOTICES.md.
 // Systémové profily Bambu Studio (Generic … @BBL H2S / A1) podľa trysky – základ exportovaného presetu.
 // Vygenerované z github.com/bambulab/BambuStudio resources/profiles/BBL/filament (Bambu Studio 02.09.02): pre každú trysku
 // je vybraný profil, ktorého compatible_printers obsahuje „Bambu Lab <tlačiareň> <tryska> nozzle“.
