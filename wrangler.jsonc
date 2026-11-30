@@ -13,7 +13,9 @@
   },
   "d1_databases": [{ "binding": "DB", "database_name": "3dprintgenwizard", "database_id": "a18d0c06-3f0d-4203-ac1d-ac5b344af4c6", "migrations_dir": "migrations" }],
   "kv_namespaces": [{ "binding": "SYNC", "id": "693fc3390c2a4bd0870f2ac5be04a186" }],
-  // Cloudflare Email Service – heslá a obnova hesla. Odosielateľ (MAIL_FROM) musí byť na doméne pridanej v Email Sending.
-  "send_email": [{ "name": "EMAIL" }],
+  // Prihlásenie cez Cloudflare Access (workers.dev → Enable Access). Hodnoty nie sú tajné: tímová doména a AUD tag aplikácie.
+  "vars": { "ACCESS_TEAM_DOMAIN": "https://young-voice-e63e.cloudflareaccess.com", "ACCESS_AUD": "074940201c5f48a44cc2f22e4505c960025133e0153317e74e6e586024f87430" },
+  // Heslá e-mailom (alternatíva k Access) vyžadujú vlastnú doménu v Cloudflare Email Service:
+  // "send_email": [{ "name": "EMAIL" }] a premennú MAIL_FROM.
   "observability": { "enabled": true }
 }
