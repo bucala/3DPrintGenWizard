@@ -7,6 +7,11 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-01
+
+### Zmenené
+- Odhlásenie v aplikácii už neukončuje prihlásenie v Cloudflare Access. Používateľ sa vráti tlačidlom „Pokračovať“ bez nového kódu, kým platí jeho relácia v Access; prístup a dĺžku relácie riadi správca v Cloudflare.
+
 ## [1.10.0] - 2026-11-30
 
 ### Pridané
@@ -198,7 +203,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.1...HEAD
+[1.10.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.7.0...v1.8.0

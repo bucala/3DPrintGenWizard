@@ -1585,10 +1585,10 @@ async function viewAccount(root) {
     if (r.ok) e.target.reset();
   };
   $('#importLocal', root)?.addEventListener('click', () => { importLocalData(); snackbar(t('importLocalDone')); pushNow(); renderShell(); });
+  // Odhlásenie ukončí len reláciu aplikácie. Prihlásenie v Cloudflare Access ostáva (jeho dĺžku a prístup riadi správca),
+  // takže používateľ sa vráti tlačidlom „Pokračovať“ bez nového kódu.
   $('#logout', root).onclick = async () => {
-    const viaAccess = s.via === 'access';
     await pushNow(); try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* */ } clearInterval(pullTimer); clearSession();
-    if (viaAccess) { location.href = '/cdn-cgi/access/logout'; return; } // ukončí aj prihlásenie v Cloudflare Access
     location.hash = '#home'; showAuth();
   };
   $('#deleteAcc', root).onclick = async () => {
