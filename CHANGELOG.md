@@ -7,6 +7,11 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-04
+
+### Zmenené
+- Úvodná obrazovka pri prihlásení cez Cloudflare Access má len tri voľby: **Firemné prihlásenie**, **Súkromné prihlásenie** a **Pokračovať bez prihlásenia**. Registrácia neexistuje – prístup povoľuje správca v Cloudflare. Pri firemnom prihlásení bez tímu sa ponúkne kód pozvánky (alebo vytvorenie tímu), pri viacerých tímoch výber tímu.
+
 ## [1.10.1] - 2026-12-01
 
 ### Zmenené
@@ -203,7 +208,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.1...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.1...v1.11.0
 [1.10.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.8.0...v1.9.0

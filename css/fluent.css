@@ -352,3 +352,16 @@ input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.1); }
 .banner.ok-banner { background: var(--fl-success-bg); border-color: var(--fl-success-stroke); }
 .banner.ok-banner > .ms { color: var(--fl-success-fg); }
 #authForgot { margin-top: 4px; }
+
+/* Úvodné voľby prihlásenia (Cloudflare Access) */
+.choice-list { display: grid; gap: 8px; margin: 8px 0 4px; }
+.choice-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 1px solid var(--fl-stroke2); border-radius: var(--fl-radius-xl); background: var(--fl-bg1); color: var(--fl-fg1); font: inherit; text-align: left; cursor: pointer; box-shadow: var(--fl-shadow2); transition: border-color var(--fl-dur-fast) var(--fl-ease), box-shadow var(--fl-dur-fast) var(--fl-ease), background var(--fl-dur-fast) var(--fl-ease); }
+.choice-card:hover { border-color: var(--fl-brand-stroke); background: var(--fl-brand-bg2); box-shadow: var(--fl-shadow8); }
+.choice-card:disabled { opacity: .6; cursor: progress; }
+.choice-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--fl-radius-l); background: var(--fl-brand-bg2); color: var(--fl-brand-fg1); flex-shrink: 0; }
+.choice-icon .ms { font-size: 24px; }
+.choice-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.choice-text strong { font-size: 15px; }
+.choice-text small { color: var(--fl-fg3); font-size: 12px; line-height: 16px; }
+.choice-card > .ms:last-child { color: var(--fl-fg3); }
+.choice-card[data-choice="local"] .choice-icon { background: var(--fl-bg3); color: var(--fl-fg2); }

@@ -1432,56 +1432,60 @@ async function handleResetLink() {
   showAuth(r.ok ? { email: r.data.email, info: t('authResetDone', { email: r.data.email }) } : { error: authErr(r.data.error) });
   return true;
 }
-/** Prihlásenie cez Cloudflare Access: e-mail overil Cloudflare jednorazovým kódom, tu sa volí len režim a tím. */
+/**
+ * Prihlásenie cez Cloudflare Access: e-mail overil Cloudflare (prístup povoľuje správca), registrácia neexistuje.
+ * Úvodná obrazovka má tri voľby: bez prihlásenia, firemné (tím) a súkromné prihlásenie.
+ */
 function showAccessAuth(el, st) {
+  const choice = (id, ic, title, desc) => `<button type="button" class="choice-card" data-choice="${id}" ${st.busy ? 'disabled' : ''}>
+      <span class="choice-icon">${icon(ic)}</span><span class="choice-text"><strong>${esc(title)}</strong><small>${esc(desc)}</small></span>${icon('chevron_right')}</button>`;
   const draw = () => {
-    const work = st.mode === 'work';
+    const teamStep = st.step === 'team';
     el.innerHTML = `
     <div class="auth-card card" role="dialog" aria-labelledby="authTitle">
-      <div class="auth-top"><img src="assets/logo.svg" alt="" width="48" height="48"><div><h1 id="authTitle" class="headline">${esc(t('appTitle'))}</h1><p class="muted">${esc(t('authSubtitle'))}</p></div>
+      <div class="auth-top"><img src="assets/logo.svg" alt="" width="48" height="48"><div><h1 id="authTitle" class="headline">${esc(t('appTitle'))}</h1><p class="muted">${esc(t('accessSignedIn', { email: accessInfo.email }))}</p></div>
         <button class="icon-btn text-btn" id="authLang" type="button">${getLang() === 'sk' ? 'EN' : 'SK'}</button></div>
-      <p class="banner ok-banner">${icon('verified_user')}<span>${esc(t('accessSignedIn', { email: accessInfo.email }))}</span></p>
-      <div class="mode-pick" role="radiogroup" aria-label="${esc(t('authMode'))}">
-        <label class="mode-card ${!work ? 'selected' : ''}"><input type="radio" name="amode" value="private" ${!work ? 'checked' : ''}>${icon('person')}<strong>${esc(t('modePrivate'))}</strong><small>${esc(t('modePrivateDesc'))}</small></label>
-        <label class="mode-card ${work ? 'selected' : ''}"><input type="radio" name="amode" value="work" ${work ? 'checked' : ''}>${icon('groups')}<strong>${esc(t('modeWork'))}</strong><small>${esc(t('modeWorkDesc'))}</small></label>
-      </div>
-      <form id="authForm" autocomplete="off" novalidate>
-        <label class="text-field"><input id="aName" type="text" autocomplete="name" placeholder=" " value="${esc(st.name ?? accessInfo.name ?? '')}"><span>${esc(t('authName'))}</span></label>
-        ${work ? `<div class="team-pick" role="radiogroup">
-            <label class="check-row"><input type="radio" name="tchoice" value="existing" ${!st.teamChoice || st.teamChoice === 'existing' ? 'checked' : ''}> ${esc(t('accessMyTeams'))}</label>
-            <label class="check-row"><input type="radio" name="tchoice" value="create" ${st.teamChoice === 'create' ? 'checked' : ''}> ${esc(t('teamCreate'))}</label>
-            <label class="check-row"><input type="radio" name="tchoice" value="join" ${st.teamChoice === 'join' ? 'checked' : ''}> ${esc(t('teamJoin'))}</label>
-          </div>
-          ${st.teamChoice === 'join' ? `<label class="text-field"><input id="aInvite" type="text" autocapitalize="characters" placeholder=" " value="${esc(st.invite || '')}"><span>${esc(t('teamInvite'))}</span></label>` : ''}
-          ${st.teamChoice === 'create' ? `<label class="text-field"><input id="aTeam" type="text" placeholder=" " value="${esc(st.teamName || '')}"><span>${esc(t('teamName'))}</span></label>` : ''}` : ''}
-        ${st.need === 'choose_team' ? `<p class="label-large">${esc(t('teamChoose'))}</p><div class="team-list">${st.teams.map((tm) => `<button type="button" class="btn tonal" data-team="${esc(tm.id)}">${icon('groups')}${esc(tm.name)}</button>`).join('')}</div>` : ''}
-        <p class="auth-error" id="authError" role="alert">${esc(st.error || '')}</p>
-        <button class="btn filled auth-submit" type="submit" ${st.busy ? 'disabled' : ''}>${icon('login')}${esc(t('accessContinue'))}${st.busy ? ' …' : ''}</button>
+      ${!teamStep ? `<div class="choice-list" role="group" aria-label="${esc(t('authMode'))}">
+        ${choice('work', 'business_center', t('loginWork'), t('loginWorkDesc'))}
+        ${choice('private', 'person', t('loginPrivate'), t('loginPrivateDesc'))}
+        ${choice('local', 'phonelink_lock', t('loginLocal'), t('loginLocalDesc'))}
+      </div>` : `
+      <button class="btn text small" id="authBack" type="button">${icon('arrow_back')}${esc(t('back'))}</button>
+      <h2 class="title-medium">${icon('business_center')} ${esc(t('loginWork'))}</h2>
+      ${st.teams?.length ? `<p class="label-large">${esc(t('teamChoose'))}</p><div class="team-list">${st.teams.map((tm) => `<button type="button" class="btn tonal" data-team="${esc(tm.id)}">${icon('groups')}${esc(tm.name)}</button>`).join('')}</div>`
+        : `<p class="note">${esc(t('loginNoTeam'))}</p>
+      <form id="joinForm" class="inline-form" autocomplete="off" novalidate>
+        <label class="text-field"><input id="aInvite" type="text" autocapitalize="characters" placeholder=" " value="${esc(st.invite || '')}"><span>${esc(t('teamInvite'))}</span></label>
+        <button class="btn filled" type="submit">${icon('login')}${esc(t('teamJoin'))}</button>
       </form>
+      <details class="auth-more" ${st.teamName ? 'open' : ''}><summary>${esc(t('teamCreate'))}</summary>
+        <form id="createForm" class="inline-form" autocomplete="off" novalidate>
+          <label class="text-field"><input id="aTeam" type="text" placeholder=" " value="${esc(st.teamName || '')}"><span>${esc(t('teamName'))}</span></label>
+          <button class="btn tonal" type="submit">${icon('group_add')}${esc(t('teamCreate'))}</button>
+        </form></details>`}`}
+      <p class="auth-error" id="authError" role="alert">${esc(st.error || '')}</p>
       <p class="note">${icon('lock')} ${esc(t('accessPrivacy'))}</p>
-      <button class="btn text" id="authLocal" type="button">${icon('phonelink_lock')}${esc(t('authLocal'))}</button>
     </div>`;
-    const keep = () => { st.name = $('#aName', el)?.value ?? st.name; st.invite = $('#aInvite', el)?.value ?? st.invite; st.teamName = $('#aTeam', el)?.value ?? st.teamName; };
-    $$('[name=amode]', el).forEach((r) => r.onchange = () => { keep(); st.mode = r.value; st.need = null; st.error = ''; draw(); });
-    $$('[name=tchoice]', el).forEach((r) => r.onchange = () => { keep(); st.teamChoice = r.value; st.error = ''; draw(); });
+    const keep = () => { st.invite = $('#aInvite', el)?.value ?? st.invite; st.teamName = $('#aTeam', el)?.value ?? st.teamName; };
     $('#authLang', el).onclick = () => { keep(); setLang(getLang() === 'sk' ? 'en' : 'sk'); globalStore.set('lang', getLang()); draw(); };
-    $('#authLocal', el).onclick = () => { globalStore.set('localMode', '1'); localMode = true; clearSession(); enterApp(); };
-    const submit = async (extra = {}) => {
-      keep();
-      const body = { mode: st.mode, name: st.name, ...extra };
-      if (st.mode === 'work' && st.teamChoice === 'create') { if (!(st.teamName || '').trim()) { st.error = t('authErr_team_name_required'); return draw(); } body.createTeam = st.teamName; }
-      if (st.mode === 'work' && st.teamChoice === 'join') { if (!(st.invite || '').trim()) { st.error = t('authErr_invalid_invite'); return draw(); } body.invite = st.invite; }
-      st.busy = true; st.error = ''; draw();
-      let r;
-      try { r = await api('/api/auth/access', { method: 'POST', body }); } catch { st.busy = false; st.error = t('authErr_offline'); return draw(); }
-      st.busy = false;
-      if (r.ok) { setSession({ ...r.data, via: 'access' }); snackbar(t('authWelcome', { name: r.data.user.name || r.data.user.email, space: spaceLabel() })); return enterApp({ full: true }); }
-      if (r.data.error === 'no_team') { st.teamChoice = 'create'; st.error = t('authErr_no_team'); return draw(); }
-      if (r.data.error === 'choose_team') { st.need = 'choose_team'; st.teams = r.data.teams; return draw(); }
-      st.error = authErr(r.data.error); draw();
-    };
-    $$('[data-team]', el).forEach((b) => b.onclick = () => submit({ spaceId: b.dataset.team }));
-    $('#authForm', el).onsubmit = (e) => { e.preventDefault(); submit(); };
+    $$('[data-choice]', el).forEach((b) => b.onclick = () => {
+      if (b.dataset.choice === 'local') { globalStore.set('localMode', '1'); localMode = true; clearSession(); return enterApp(); }
+      submit({ mode: b.dataset.choice });
+    });
+    $('#authBack', el)?.addEventListener('click', () => { Object.assign(st, { step: null, teams: [], error: '' }); draw(); });
+    $$('[data-team]', el).forEach((b) => b.onclick = () => submit({ mode: 'work', spaceId: b.dataset.team }));
+    $('#joinForm', el)?.addEventListener('submit', (e) => { e.preventDefault(); keep(); if (!(st.invite || '').trim()) { st.error = t('authErr_invalid_invite'); return draw(); } submit({ mode: 'work', invite: st.invite }); });
+    $('#createForm', el)?.addEventListener('submit', (e) => { e.preventDefault(); keep(); if (!(st.teamName || '').trim()) { st.error = t('authErr_team_name_required'); return draw(); } submit({ mode: 'work', createTeam: st.teamName }); });
+  };
+  const submit = async (body) => {
+    st.busy = true; st.error = ''; draw();
+    let r;
+    try { r = await api('/api/auth/access', { method: 'POST', body: { name: accessInfo.name || '', ...body } }); } catch { st.busy = false; st.error = t('authErr_offline'); return draw(); }
+    st.busy = false;
+    if (r.ok) { setSession({ ...r.data, via: 'access' }); snackbar(t('authWelcome', { name: r.data.user.name || r.data.user.email, space: spaceLabel() })); return enterApp({ full: true }); }
+    if (r.data.error === 'no_team') { Object.assign(st, { step: 'team', teams: [] }); return draw(); }
+    if (r.data.error === 'choose_team') { Object.assign(st, { step: 'team', teams: r.data.teams }); return draw(); }
+    st.error = authErr(r.data.error); draw();
   };
   draw();
 }
