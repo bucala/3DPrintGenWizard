@@ -7,6 +7,11 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-14
+
+### Zmenené
+- **Profily sú dočasne skryté:** aplikácia sa otvorí rovno bez prihlasovacej obrazovky, bez tlačidla účtu v hlavičke a bez stránky Účet (dáta sa ukladajú v zariadení). Kód profilov ostáva a zapne sa prepínačom `ACCOUNTS_UI` v `js/app.js`; už prihlásený používateľ ostáva prihlásený na pozadí, aby neprišiel o synchronizované dáta.
+
 ## [1.11.0] - 2026-12-04
 
 ### Zmenené
@@ -208,7 +213,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.1...HEAD
+[1.11.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.1...v1.11.0
 [1.10.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.9.0...v1.10.0

@@ -1088,7 +1088,7 @@ function toolSync(el) {
   if (session) {
     el.innerHTML = `<div class="cols"><section class="card"><h2 class="title-medium">${icon('cloud_done')} ${esc(t('syncTitle'))}</h2>
       <p>${esc(t('syncAccountInfo', { space: spaceLabel() }))}</p>
-      <div class="actions"><a class="btn filled" href="#account">${icon('manage_accounts')}${esc(t('accountTitle'))}</a><button class="btn tonal" id="bkExport2">${icon('download')}${esc(t('backupExport'))}</button>
+      <div class="actions">${ACCOUNTS_UI ? `<a class="btn filled" href="#account">${icon('manage_accounts')}${esc(t('accountTitle'))}</a>` : ''}<button class="btn tonal" id="bkExport2">${icon('download')}${esc(t('backupExport'))}</button>
       <label class="btn outlined">${icon('upload')}${esc(t('backupImport'))}<input type="file" id="bkImport2" accept="application/json,.json" hidden></label></div></section></div>`;
     $('#bkExport2', el).onclick = exportBackup;
     $('#bkImport2', el).onchange = (e) => importBackup(e.target.files[0], () => { pushNow(); toolSync(el); });
@@ -1154,6 +1154,10 @@ let pullTimer = null;
 let applyingRemote = false;
 let syncState = 'idle'; // idle | syncing | ok | offline | error
 
+// Profily (prihlásenie, účty, tímy) sú dočasne skryté: aplikácia sa otvorí rovno bez prihlasovacej obrazovky
+// a bez stránky Účet. Kód ostáva – zapnutie späť = true. Už prihlásený používateľ ostáva prihlásený na pozadí
+// (jeho dáta sa ďalej synchronizujú), nové prihlásenie sa však neponúka.
+const ACCOUNTS_UI = false;
 function setNamespace() { NS = session ? `u:${session.user.id}:${session.space.id}|` : ''; }
 function setSession(me) {
   session = { ...me, via: me.via || session?.via };
@@ -1303,6 +1307,7 @@ function sessionExpired() {
 async function bootAuth() {
   localMode = globalStore.get('localMode', '') === '1';
   session = globalStore.json('auth', null);
+  if (!ACCOUNTS_UI && !session) localMode = true;
   setNamespace();
 }
 
@@ -1327,6 +1332,12 @@ async function loadAccessInfo() {
   return accessInfo;
 }
 function showAuth(opts = {}) {
+  if (!ACCOUNTS_UI) { // profily sú skryté → rovno aplikácia (dáta v tomto zariadení)
+    localMode = true;
+    globalStore.set('localMode', '1');
+    setNamespace();
+    return enterApp();
+  }
   const el = $('#auth');
   document.body.classList.add('auth-open');
   el.hidden = false;
@@ -1423,6 +1434,7 @@ function showAuth(opts = {}) {
 }
 /** Odkaz z e-mailu „Zabudnuté heslo“: potvrdenie vygeneruje nové heslo a pošle ho e-mailom. */
 async function handleResetLink() {
+  if (!ACCOUNTS_UI) return false;
   const m = location.hash.match(/^#reset=([0-9a-f]{64})$/);
   if (!m) return false;
   history.replaceState(null, '', location.pathname + location.search); // token neostane v histórii ani v adrese
@@ -1913,7 +1925,7 @@ function toggleMenu(open) {
 
 // ---------- Shell ----------
 const VIEWS = { account: viewAccount, home: viewHome, wizard: viewWizard, calibration: viewCalibration, troubleshoot: viewTroubleshoot, tools: viewTools, guides: viewGuides, materials: viewMaterials, studio: viewStudio, maintenance: viewMaintenance, glossary: viewGlossary };
-const route = () => { const r = location.hash.slice(1); return VIEWS[r] ? r : 'home'; };
+const route = () => { const r = location.hash.slice(1); return VIEWS[r] && (ACCOUNTS_UI || r !== 'account') ? r : 'home'; };
 
 function renderShell() {
   const r = route();
@@ -1921,6 +1933,7 @@ function renderShell() {
   document.documentElement.lang = getLang();
   document.title = `${t('appTitle')} · ${r === 'account' ? t('accountTitle') : t(ROUTES.find((x) => x.id === r).label)}`;
   const ab = $('#accountBtn');
+  ab.hidden = !ACCOUNTS_UI;
   ab.innerHTML = session ? `<span class="account-avatar">${esc(initials())}</span><span id="syncDot" class="sync-dot" data-state="${syncState}"></span>` : icon('account_circle');
   ab.title = `${spaceLabel()}${session ? ' – ' + session.user.email : ''}`;
   ab.setAttribute('aria-label', `${t('accountTitle')}: ${spaceLabel()}`);
