@@ -7,6 +7,11 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-12-14
+
+### Zmenené
+- **Cloudflare Access je vypnutý:** Worker už nevyžaduje token z Cloudflare Access (premenné `ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` sú v `wrangler*.jsonc` zakomentované), stránka je verejne dostupná bez prihlásenia. Na opätovné zapnutie stačí odkomentovať premenné a zapnúť Access pri workers.dev v dashboarde.
+
 ## [1.11.1] - 2026-12-14
 
 ### Zmenené
@@ -213,7 +218,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.2...HEAD
+[1.11.2]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.1...v1.11.2
 [1.11.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.1...v1.11.0
 [1.10.1]: https://github.com/bucala/3DPrintGenWizard/compare/v1.10.0...v1.10.1

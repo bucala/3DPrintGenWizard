@@ -276,7 +276,7 @@ Grafický import (*Súbor → Import → Import Configs…*) používa rovnaký 
 
 ## 👥 Účty a režimy
 
-> ⏸️ **Dočasne vypnuté:** profily (prihlásenie, účty, tímy) sú v aplikácii skryté – otvára sa rovno a dáta ostávajú v zariadení. Zapnutie: `ACCOUNTS_UI = true` v `js/app.js`.
+> ⏸️ **Dočasne vypnuté:** profily (prihlásenie, účty, tímy) sú v aplikácii skryté – otvára sa rovno a dáta ostávajú v zariadení. Zapnutie: `ACCOUNTS_UI = true` v `js/app.js`. Cloudflare Access je tiež vypnutý (premenné `ACCESS_*` v `wrangler*.jsonc` sú zakomentované).
 
 | | Súkromný režim | Pracovný režim |
 |:--|:--|:--|
