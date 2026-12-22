@@ -78,6 +78,8 @@ p { margin: 0 0 8px; }
 .brand span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand-mark { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--md-primary), #00ae42); flex-shrink: 0; }
 .top-actions { display: flex; align-items: center; gap: 4px; }
+/* Atribút hidden musí vyhrať nad display komponentov (napr. .icon-btn) */
+[hidden] { display: none !important; }
 .icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: var(--md-on-surface-variant); cursor: pointer; display: grid; place-items: center; font: inherit; font-weight: 700; }
 .icon-btn:hover, .printer-pill:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
 .printer-pill { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 4px; border-radius: 20px; border: 1px solid var(--md-outline-variant); background: var(--md-surface-c-low); color: var(--md-on-surface); font: inherit; font-weight: 600; cursor: pointer; max-width: 46vw; }
