@@ -10,7 +10,7 @@ import { DEVICE_SPECS } from './devices.js';
 import { MAINTENANCE_DEVICES, MAINT_INTERVALS } from './maintenance.js';
 import { STUDIO } from './studio.js';
 import { PROBLEMS, TS_CATEGORIES, WHERE, VIDEO_TIPS } from './troubleshoot.js';
-import { VERSION, REPO_URL } from './version.js';
+import { VERSION } from './version.js';
 import { DRYING_SOURCE, dryingFor } from './drying.js';
 import { costEstimate, gramsFromLength, maintenanceStatus, newSyncCode, validCode, normalizeCode, syncId, encryptJson, decryptJson } from './tools.js';
 import { nfcSupported, scanNfc } from './nfc.js';
@@ -1946,7 +1946,7 @@ function renderShell() {
   $('#cmdKbd').textContent = isMac ? '⌘ K' : 'Ctrl K';
   $('#cmdBtn').setAttribute('aria-label', `${t('cmdSearch')} (${isMac ? '⌘' : 'Ctrl'}+K)`);
   $('#cmdIcon').setAttribute('aria-label', t('cmdSearch'));
-  $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version"><a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${icon('new_releases')} v${VERSION} · Changelog</a> · <a href="${REPO_URL}" target="_blank" rel="noopener">${esc(t('sourceCode'))}</a> · <a href="${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">${esc(t('licenses'))}</a> · <button class="btn text small" id="updBtn" type="button">${icon('system_update')}${esc(t('updateCheck'))}</button></p>`;
+  $('#footer').innerHTML = `<p>${esc(t('footer'))}</p><p class="version">v${VERSION} · ${esc(t('sourceOnRequest'))} · <button class="btn text small" id="updBtn" type="button">${icon('system_update')}${esc(t('updateCheck'))}</button></p>`;
   $('#updBtn').onclick = checkForUpdate;
   $('#nav').innerHTML = ROUTES.map((x) => `<a href="#${x.id}" class="nav-item ${x.id === r ? 'active' : ''}" ${x.id === r ? 'aria-current="page"' : ''}><span class="nav-ind">${icon(x.icon, x.id === r ? 'fill' : '')}</span><span class="nav-label">${esc(t(x.label))}</span></a>`).join('');
   const main = $('#main');

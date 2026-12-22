@@ -11,7 +11,7 @@ Licenčný audit: 30. 11. 2026. Toto nie je právne stanovisko – je to súpis 
 | SpoolmanDB (komunitné parametre filamentov) | MIT | ✅ licencia priložená |
 | Písmo Roboto Flex | SIL OFL 1.1 | ✅ licencia priložená |
 | Ikony Material Symbols | Apache 2.0 | ✅ licencia priložená |
-| Parametre z presetov Bambu Studio a OrcaSlicer | AGPL-3.0 (zdroj) | ✅ dotknuté súbory vedené pod AGPL-3.0, zdrojový kód je odkázaný v aplikácii |
+| Parametre z presetov Bambu Studio a OrcaSlicer | AGPL-3.0 (zdroj) | ✅ dotknuté súbory vedené pod AGPL-3.0, zdrojový kód na požiadanie (uvedené v pätičke aplikácie) |
 | Obrázky tlačiarní a ilustrácie návodov z Quick Start Guide Bambu Lab | © Bambu Lab, **bez licencie** | ⚠️ len interné použitie, riziko akceptované vlastníkom projektu |
 | Preložené texty krokov návodov a údržby podľa dokumentácie Bambu Lab | © Bambu Lab (odvodené dielo) | ⚠️ ako vyššie |
 | Ochranné známky Bambu Lab, Bambu Studio, Microsoft 365, CNC Kitchen… | ochranné známky vlastníkov | ✅ len popisné použitie, vyhlásenie v pätičke |
@@ -44,7 +44,7 @@ Bambu Studio a OrcaSlicer sú pod licenciou AGPL-3.0 vrátane systémových prof
 - `assets/calibration/*.3mf` – projekty vygenerované Bambu Studio CLI (obsahujú nastavenia z jeho profilov),
 - presety exportované aplikáciou (dedia z profilov Bambu Studio).
 
-**Čo z toho vyplýva:** aplikácia ako celok obsahuje časti pod AGPL-3.0. Kto ju používa cez sieť, musí mať prístup k zdrojovému kódu – v pätičke aplikácie je preto odkaz na repozitár. Ak bude repozitár súkromný, musia mať používatelia aplikácie (tvoj tím) k zdrojovému kódu prístup na požiadanie. Vlastný kód zostáva pod MIT a dá sa samostatne použiť aj bez týchto súborov.
+**Čo z toho vyplýva:** aplikácia ako celok obsahuje časti pod AGPL-3.0. Kto ju používa cez sieť, musí mať prístup k zdrojovému kódu – repozitár je súkromný, preto pätička aplikácie uvádza, že zdrojový kód je na požiadanie u správcu. Správca ho musí používateľom aplikácie na požiadanie poskytnúť. Vlastný kód zostáva pod MIT a dá sa samostatne použiť aj bez týchto súborov.
 
 ## 4. Materiály Bambu Lab – bez licencie (len interné použitie)
 

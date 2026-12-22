@@ -7,6 +7,11 @@ Nová verzia sa vydáva príkazom `npm run release -- <major|minor|patch>` – p
 
 ## [Unreleased]
 
+## [1.11.5] - 2026-12-22
+
+### Zmenené
+- Z pätičky zmizli odkazy na GitHub (Changelog, Zdrojový kód, Licencie), lebo repozitár bude súkromný. Nahradila ich poznámka, že zdrojový kód a licencie sú na požiadanie u správcu.
+
 ## [1.11.4] - 2026-12-22
 
 ### Bezpečnosť
@@ -229,7 +234,8 @@ Prvé stabilné vydanie, nasadené online na Cloudflare Workers.
 - Plán údržby a odkazy na wiki Bambu Studio, Bambu Handy a Bambu Suite.
 - Slovenské rozhranie s anglickým fallbackom.
 
-[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.4...HEAD
+[Unreleased]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.5...HEAD
+[1.11.5]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.4...v1.11.5
 [1.11.4]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.3...v1.11.4
 [1.11.3]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.2...v1.11.3
 [1.11.2]: https://github.com/bucala/3DPrintGenWizard/compare/v1.11.1...v1.11.2
