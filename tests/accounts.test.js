@@ -55,6 +55,16 @@ test('without a configured mail service no account is created', async () => {
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM spaces').get().n, 0);
 });
 
+test('without mail, register and reset answer the same for known and unknown e-mails', async () => {
+  const env = newEnv();
+  await client(env).signup({ email: 'known@x.sk', mode: 'private' });
+  const off = { ...env, EMAIL: undefined, MAIL_FROM: undefined, MAIL_DEV: undefined };
+  for (const path of ['/api/auth/register', '/api/auth/reset']) for (const email of ['known@x.sk', 'unknown@x.sk']) {
+    const r = await client(off).call('POST', path, { email, mode: 'private' });
+    assert.deepEqual([r.status, r.body.error], [503, 'mail_unavailable'], `${path} ${email}`);
+  }
+});
+
 test('legacy accounts (user-chosen PBKDF2 password) still sign in until a new password is generated', async () => {
   const env = newEnv();
   const a = client(env);

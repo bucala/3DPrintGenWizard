@@ -1,5 +1,5 @@
 import { SECURITY_HEADERS, csrfError } from './security.js';
-import { sendMail, passwordMail, resetMail, existsMail } from './mail.js';
+import { mailConfigured, sendMail, passwordMail, resetMail, existsMail } from './mail.js';
 import { accessConfigured } from './access.js';
 
 // Účty, režimy (súkromný / pracovný), relácie a synchronizácia dát. Binding: env.DB (Cloudflare D1), env.EMAIL (Email Service).
@@ -234,6 +234,8 @@ export async function handleAccounts(req, env, access = null) {
     }
     if (viaAccess && ['/api/auth/register', '/api/auth/login', '/api/auth/reset', '/api/auth/reset/confirm', '/api/auth/password'].includes(path)) return err('use_access', 403);
 
+    // Bez e-mailu sa heslo ani odkaz nedajú doručiť; rovnaká odpoveď pre každý e-mail (neprezradí existenciu účtu).
+    if (!mailConfigured(env) && req.method === 'POST' && ['/api/auth/register', '/api/auth/reset'].includes(path)) return err('mail_unavailable', 503);
     // --- Registrácia ---
     if (path === '/api/auth/register' && req.method === 'POST') {
       if (await overLimit(db, 'reg:' + ip, MAX_IP_REGISTRATIONS, IP_WINDOW_MS)) return err('too_many_attempts', 429);

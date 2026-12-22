@@ -19,6 +19,8 @@ export const CSP = [
 
 export const SECURITY_HEADERS = {
   'Content-Security-Policy': CSP,
+  // Interná aplikácia: vyhľadávače ju nemajú indexovať.
+  'X-Robots-Tag': 'noindex, nofollow, noimageindex, noarchive',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Frame-Options': 'DENY',
